@@ -94,6 +94,14 @@ const VideoAdOverlay: React.FC<VideoAdOverlayProps> = ({ ad, onFinish, onClose }
     firePixels(ad.clickTracking);
   };
 
+  // The control in the skip button's old corner does both: it opens the
+  // advertiser and then ends the pre-roll exactly like "Skip ad" did, so the
+  // viewer is never stuck on a link that leaves the ad running.
+  const visitAndContinue = () => {
+    visit();
+    finish("skip");
+  };
+
   const toggleMute = () => {
     const element = videoRef.current;
     if (!element) return;
@@ -156,15 +164,17 @@ const VideoAdOverlay: React.FC<VideoAdOverlayProps> = ({ ad, onFinish, onClose }
             Click anywhere to visit
           </span>
         ) : <span />}
-        {/* The visit link sits where the skip button used to be. */}
+        {/* The visit link sits where the skip button used to be, in the same
+            pill shape the skip control had. */}
         {ad.clickThrough ? (
           <a
             href={ad.clickThrough}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={visit}
+            onClick={visitAndContinue}
+            data-ad-skip-slot=""
             className="rounded-full px-4 py-2 text-xs font-bold text-black"
-            style={{ background: "linear-gradient(135deg, #c9a84c, #f0d080)" }}
+            style={{ background: "linear-gradient(135deg, #c9a84c, #f0d080)", border: "1px solid rgba(255,255,255,0.4)" }}
           >
             {ad.title ? `Visit ${ad.title}` : "Visit advertiser"}
           </a>
