@@ -33,7 +33,7 @@ import {
   UNLOCK_RETRY_DELAYS_MS,
   retryWithDelays,
 } from "./services/retry.mjs";
-import { animeAccountId, animeAccountMeta, animeSearch, fetchAnimeRows, type AnimeCard as AnimeCardData, type AnimeList as AnimeListData } from "./services/anime-api.mjs";
+import { animeAccountId, animeAccountMeta, animeSearch, fetchAnimeRows, fetchAnimeSearch, type AnimeCard as AnimeCardData, type AnimeList as AnimeListData } from "./services/anime-api.mjs";
 import { interleaveSponsored, sponsoredCards } from "./services/partner-cards.mjs";
 import type { SponsoredCard as SponsoredCardData } from "./services/partner-cards.mjs";
 import { selectExclusive, selectHomeFilter, selectNewReleases, selectTrending } from "./services/catalog-views.mjs";
@@ -133,6 +133,8 @@ function App() {
   const [searchRevision, setSearchRevision] = useState(0);
   const [historyRevision, setHistoryRevision] = useState(0);
   const [searchResults, setSearchResults] = useState<Video[] | null>(null);
+  // Anime titles for the current query, from the anime API's own search route.
+  const [searchAnimeResults, setSearchAnimeResults] = useState<AnimeCardData[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
@@ -328,6 +330,7 @@ function App() {
     const request = ++searchRequest.current;
     setSearchQuery(submittedQuery ?? "");
     setSearchResults(null);
+    setSearchAnimeResults([]);
     setSearchError(false);
     if (!accessGranted || !submittedQuery) {
       setSearchLoading(false);
@@ -335,6 +338,11 @@ function App() {
     }
     let cancelled = false;
     setSearchLoading(true);
+    // The anime API answers in parallel with the catalogue search: its cards are
+    // shown as soon as they arrive, without waiting for the Telegram search.
+    fetchAnimeSearch(submittedQuery)
+      .then((cards) => { if (!cancelled && request === searchRequest.current) setSearchAnimeResults(cards); })
+      .catch(() => {});
     retryWithDelays(() => searchVideos(submittedQuery), { delays: SEARCH_RETRY_DELAYS_MS }).then((response) => {
       if (!cancelled && request === searchRequest.current) {
         setSearchResults(response.data.videos.map((video) => mapApiVideoToVideo(video, response.data.backend)));
@@ -437,13 +445,21 @@ function App() {
     New: { title: "New Releases", subtitle: "Today's uploads, or yesterday's if there are none today.", empty: "No videos were uploaded today or yesterday." },
     Exclusive: { title: "Exclusive", subtitle: "Videos marked exclusive in their metadata.", empty: "No exclusive videos are available yet." },
   };
-  // Anime titles from the feed are matched locally: their source disallows
-  // crawlers on /search/, so no query ever leaves our own origin.
+  // Search shows both sources: the anime API's own search results, plus titles
+  // already loaded in the anime rows that match the same words.
   const animeMatches = useMemo(() => {
     const query = (submittedQuery ?? "").trim().toLowerCase();
     if (!query) return [];
-    return animeSearch(anime, query, { limit: 24 });
-  }, [anime, submittedQuery]);
+    const merged = animeSearch(anime, query, { limit: 24 });
+    const seen = new Set(merged.map((card) => card.id));
+    for (const card of searchAnimeResults) {
+      if (merged.length >= 24) break;
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      merged.push(card);
+    }
+    return merged;
+  }, [anime, submittedQuery, searchAnimeResults]);
   const currentFeed = activeView === "Home" ? homeVideos : activeView === "Categories" ? videos : feeds[activeView];
   const hasMoreVisible = visibleCount < currentFeed.length;
 

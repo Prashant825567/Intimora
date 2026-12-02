@@ -55,7 +55,12 @@ const ID_SAFE = /^[A-Za-z0-9_-]{1,128}$/;
 // route needs it whole. The short tail is kept as `code`, for the embed URL and
 // the thumbnail video id only — asking the watch route with just the tail is what
 // returned `Failed to scrape HentaiCity watch: Request failed with status code 404`.
-function cardFromResult(result) {
+// HentaiCity has no search route; the API's search lives on the HentaiTV
+// provider. A card therefore remembers which provider answers its watch route,
+// and the same id can be played back from either source.
+const PROVIDER_TV = "tv";
+
+function cardFromResult(result, provider = "city") {
   if (!result || typeof result !== "object") return null;
   const raw = typeof result.id === "string" ? result.id : typeof result.slug === "string" ? result.slug : "";
   const slug = raw.trim();
@@ -65,12 +70,17 @@ function cardFromResult(result) {
   const title = cleanTitle(result.title ?? result.name);
   const thumbnail = httpsUrl(result.thumbnail ?? result.poster ?? result.image);
   if (!title || !thumbnail || !THUMBNAIL.test(thumbnail)) return null;
-  return { id, code, title, thumbnail, duration: cleanDuration(result.duration ?? result.length), embedUrl: animeEmbedUrl(code) };
+  return {
+    id, code, title, thumbnail,
+    duration: cleanDuration(result.duration ?? result.length),
+    embedUrl: animeEmbedUrl(code),
+    provider: provider === PROVIDER_TV ? PROVIDER_TV : "city",
+  };
 }
 
 // The service answers `{ ok, data: { results: [...] } }`; some deployments wrap it
 // one level less. Both are read, and anything else is simply no cards.
-export function parseAnimeResults(payload, { limit = MAX_CARDS } = {}) {
+export function parseAnimeResults(payload, { limit = MAX_CARDS, provider = "city" } = {}) {
   const list = Array.isArray(payload) ? payload
     : Array.isArray(payload?.results) ? payload.results
       : Array.isArray(payload?.data?.results) ? payload.data.results
@@ -81,7 +91,7 @@ export function parseAnimeResults(payload, { limit = MAX_CARDS } = {}) {
   const cards = [];
   const seen = new Set();
   for (const result of list) {
-    const card = cardFromResult(result);
+    const card = cardFromResult(result, provider);
     // One title, once: the source may print the same video under two slugs.
     if (!card || seen.has(card.code)) continue;
     seen.add(card.code);
@@ -144,6 +154,10 @@ const MEDIA_FILE = /\.(?:mp4|m4v|webm|mov)$/i;
 // (`source[].src`, `formate: "hls"`), not with a file. Both are playable, so both
 // count as a link; the player handles whichever shape it is given.
 const HLS_FILE = /\.m3u8$/i;
+// Hosts whose pages may be framed for a title. A watch answer that names one of
+// these as an iframe is played in a frame; anything else is refused, so a
+// hostile or unexpected value cannot become an embedded page.
+const IFRAME_HOSTS = new Set(["nhplayer.com", "www.nhplayer.com", "hentai.tv", "www.hentai.tv"]);
 
 const LINK_KEYS = ["url", "file", "videoUrl", "streamUrl", "src", "link", "playUrl", "media", "sources", "source", "data", "video", "result"];
 
@@ -173,6 +187,49 @@ export function animeStreamFrom(payload) {
   }
   return null;
 }
+
+// The first iframe page in the answer that may safely be framed: an https URL
+// with no credentials or fragment, on a host this site's CSP allows to frame.
+// A `format`/`type` of "iframe" is honoured; a bare URL is accepted only when
+// its host is already on the allow list, so a media link is never framed by
+// mistake.
+export function animeIframeFrom(payload) {
+  const seen = [];
+  const walk = (value, depth, iframe) => {
+    if (!value || depth > 4) return;
+    if (typeof value === "string") { seen.push({ url: value.trim(), iframe }); return; }
+    if (Array.isArray(value)) { for (const item of value.slice(0, 20)) walk(item, depth + 1, iframe); return; }
+    if (typeof value !== "object") return;
+    let nextIframe = iframe;
+    const format = value.format ?? value.type ?? value.kind ?? value.mode;
+    if (typeof format === "string" && /^iframe$/i.test(format.trim())) nextIframe = true;
+    for (const key of LINK_KEYS) {
+      if (key in value) walk(value[key], depth + 1, nextIframe);
+    }
+  };
+  walk(payload, 0, false);
+  for (const candidate of seen) {
+    const raw = candidate.url;
+    if (!raw || raw.length > 2048) continue;
+    let url;
+    try { url = new URL(raw); } catch { continue; }
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) continue;
+    if (!candidate.iframe && !IFRAME_HOSTS.has(url.hostname.toLowerCase())) continue;
+    if (!IFRAME_HOSTS.has(url.hostname.toLowerCase())) continue;
+    return url.href;
+  }
+  return null;
+}
+
+export const isIframeLink = (url) => {
+  if (typeof url !== "string") return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && IFRAME_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+};
 
 // A playlist can be readable while its segments refuse the browser (the source
 // checks the referrer and the page origin). That is not a link we can play, so the
@@ -211,13 +268,52 @@ export async function hlsPlayable(url, { fetchImpl = (...args) => fetch(...args)
 export const isHlsLink = (url) => typeof url === "string" && HLS_FILE.test((() => {
   try { return new URL(url).pathname; } catch { return ""; }
 })());
-export async function fetchAnimeStream(id, { base = ANIME_API_BASE, fetchImpl = (...args) => fetch(...args), signal, timeoutMs = 15_000 } = {}) {
+export async function fetchAnimeStream(id, { base = ANIME_API_BASE, provider = "city", fetchImpl = (...args) => fetch(...args), signal, timeoutMs = 15_000 } = {}) {
   if (!WATCH_ID.test(id ?? "")) return null;
+  // Each provider has its own watch route; a saved card without one stays on
+  // HentaiCity, which is what every card used before search existed.
+  const route = provider === PROVIDER_TV ? "tv" : "city";
   try {
-    const payload = await readJson(`${base}/api/hen/city/watch/${encodeURIComponent(id)}`, { fetchImpl, signal, timeoutMs });
+    const payload = await readJson(`${base}/api/hen/${route}/watch/${encodeURIComponent(id)}`, { fetchImpl, signal, timeoutMs });
     return animeStreamFrom(payload);
   } catch {
     return null;
+  }
+}
+
+// HentaiTV answers its watch route with a player page (an iframe), never with a
+// media file. That URL is kept separate from a stream URL so the player can frame
+// it instead of pretending it is a video source.
+export async function fetchAnimeIframe(id, { base = ANIME_API_BASE, provider = "city", fetchImpl = (...args) => fetch(...args), signal, timeoutMs = 15_000 } = {}) {
+  if (!WATCH_ID.test(id ?? "")) return null;
+  const route = provider === PROVIDER_TV ? "tv" : "city";
+  try {
+    const payload = await readJson(`${base}/api/hen/${route}/watch/${encodeURIComponent(id)}`, { fetchImpl, signal, timeoutMs });
+    return animeIframeFrom(payload);
+  } catch {
+    return null;
+  }
+}
+
+// Titles from the source's own search, so a query returns the Telegram catalogue
+// and the anime API together. Only HentaiCity has no search route, so the
+// HentaiTV provider answers it; its cards carry that provider for playback.
+const MAX_QUERY = 80;
+
+export async function fetchAnimeSearch(query, {
+  base = ANIME_API_BASE,
+  fetchImpl = (...args) => fetch(...args),
+  signal,
+  timeoutMs = 15_000,
+  limit = MAX_CARDS,
+} = {}) {
+  const text = typeof query === "string" ? query.replace(/\s+/g, " ").trim() : "";
+  if (!text || text.length > MAX_QUERY) return [];
+  try {
+    const payload = await readJson(`${base}/api/hen/tv/search/${encodeURIComponent(text)}/1`, { fetchImpl, signal, timeoutMs });
+    return parseAnimeResults(payload, { limit, provider: PROVIDER_TV });
+  } catch {
+    return [];
   }
 }
 
@@ -254,12 +350,15 @@ export const ANIME_ID_PREFIX = "anime-";
 export function animeAccountId(card) {
   if (!card || typeof card !== "object") return null;
   const slug = typeof card.id === "string" ? card.id.trim() : "";
+  // A HentaiTV card keeps its provider beside the slug so a stored entry still
+  // asks the right watch route when it is drawn back.
+  const prefix = card.provider === PROVIDER_TV ? "tv-" : "";
   if (slug.length <= 200 && SLUG.test(slug)) {
-    const full = `${ANIME_ID_PREFIX}${slug}`;
+    const full = `${ANIME_ID_PREFIX}${prefix}${slug}`;
     if (ID_SAFE.test(full)) return full;
   }
   const code = typeof card.code === "string" && VIDEO_ID.test(card.code) ? card.code : null;
-  return code ? `${ANIME_ID_PREFIX}${code}` : null;
+  return code ? `${ANIME_ID_PREFIX}${prefix}${code}` : null;
 }
 
 // The two metadata keys the account's own backend keeps beside an entry.
@@ -281,11 +380,19 @@ export function animeCardFromSaved(entry) {
   if (!entry || typeof entry !== "object") return null;
   const id = typeof entry.id === "string" ? entry.id : "";
   if (!id.startsWith(ANIME_ID_PREFIX)) return null;
-  const slug = id.slice(ANIME_ID_PREFIX.length);
+  let slug = id.slice(ANIME_ID_PREFIX.length);
+  let provider = "city";
+  if (slug.startsWith("tv-")) { provider = PROVIDER_TV; slug = slug.slice(3); }
   if (slug.length > 200 || !SLUG.test(slug)) return null;
   const title = cleanTitle(entry.title);
   const thumbnail = httpsUrl(entry.thumbnail);
   if (!title || !thumbnail || !THUMBNAIL.test(thumbnail)) return null;
   const code = animeIdFromSlug(slug);
-  return { id: slug, code, title, thumbnail, duration: "", embedUrl: animeEmbedUrl(code) };
+  return { id: slug, code, title, thumbnail, duration: "", embedUrl: animeEmbedUrl(code), provider };
 }
+
+
+export const fetchAnimeFrame = fetchAnimeIframe;
+export const fetchAnimeEmbed = fetchAnimeIframe;
+export const animeFrameFrom = animeIframeFrom;
+export const animeEmbedFrom = animeIframeFrom;

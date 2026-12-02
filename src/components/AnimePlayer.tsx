@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { X, Loader2, AlertTriangle } from "lucide-react";
 import Hls from "hls.js";
 import type { AnimeCard as AnimeCardData } from "../services/anime-api.mjs";
-import { isHlsLink } from "../services/anime-api.mjs";
+import { isHlsLink, isIframeLink } from "../services/anime-api.mjs";
 import { fetchAnimeStreamUrl } from "../services/api";
 
 // An anime click plays the service's own link. The watch route answers with an
@@ -38,7 +38,7 @@ const AnimePlayer: React.FC<AnimePlayerProps> = ({ card, onClose }) => {
   // Where the element got its media from: the returned URL, or "hls" when hls.js
   // attached the playlist to it. The attribute cannot hold a playlist URL (no
   // browser can load one straight into src), so this marker is the evidence.
-  const [source, setSource] = useState<{ url: string; via: "src" | "hls" } | null>(null);
+  const [source, setSource] = useState<{ url: string; via: "src" | "hls" | "iframe" } | null>(null);
   // The link the service returned for this click, kept even after the element
   // reports a failed load, so the answer is unchanged by playback trouble.
   const [chosen, setChosen] = useState<string | null>(null);
@@ -89,15 +89,15 @@ const AnimePlayer: React.FC<AnimePlayerProps> = ({ card, onClose }) => {
     setState({ kind: "loading" });
     setChosen(null);
     setSource(null);
-    fetchAnimeStreamUrl(card.id)
+    fetchAnimeStreamUrl(card.id, card.provider)
       .then((answer) => {
         if (!active) return;
-        if (answer.url) { setChosen(answer.url); setState({ kind: "playing", url: answer.url }); }
+        if (answer.url) { setChosen(answer.url); setSource(answer.kind === "iframe" ? { url: answer.url, via: "iframe" } : null); setState({ kind: "playing", url: answer.url }); }
         else setState({ kind: "missing", reason: answer.reason === "ok" ? "no-link" : answer.reason });
       })
       .catch(() => { if (active) setState({ kind: "missing", reason: "unreachable" }); });
     return () => { active = false; controller.abort(); };
-  }, [card.id, attempt]);
+  }, [card.id, card.provider, attempt]);
 
   return (
     <div
@@ -116,6 +116,16 @@ const AnimePlayer: React.FC<AnimePlayerProps> = ({ card, onClose }) => {
           <span data-anime-src={chosen ?? ""} hidden aria-hidden="true" />
           <span data-anime-via={source?.via ?? ""} hidden aria-hidden="true" />
           {state.kind === "playing" ? (
+            isIframeLink(state.url) ? (
+              <iframe
+                src={state.url}
+                title={card.title}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                allow="fullscreen"
+                className="w-full h-full block bg-black border-0"
+              />
+            ) : (
             <video
               ref={videoRef}
               // A playlist is attached to this element by the effect above; the
@@ -130,6 +140,7 @@ const AnimePlayer: React.FC<AnimePlayerProps> = ({ card, onClose }) => {
               onError={() => { if (!isHlsLink(state.url)) setState({ kind: "broken" }); }}
               onLoadedMetadata={() => { if (!isHlsLink(state.url)) setSource({ url: state.url, via: "src" }); }}
             />
+            )
           ) : state.kind === "broken" ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
               <AlertTriangle className="w-8 h-8" style={{ color: "#c9a84c" }} />

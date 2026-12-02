@@ -19,8 +19,8 @@ const recent = {
 test("a list row becomes cards with a derived embed URL, never a copied media link", () => {
   const cards = parseAnimeResults(recent);
   assert.deepEqual(cards, [
-    { id: "now-that-i-can-control-reality-6-1JdXN6yeMdN", code: "1JdXN6yeMdN", title: "Reality 6", thumbnail: "https://cdn1.images.hentaicity.com/videos/0807/38331/main.jpg", duration: "07:03", embedUrl: "https://www.hentaicity.com/embed/1JdXN6yeMdN" },
-    { id: "one-wife-1-OneWife001x", code: "OneWife001x", title: "One Wife 1", thumbnail: "https://cdn1.images.hentaicity.com/videos/0739/38322/main.jpg", duration: "23:36", embedUrl: "https://www.hentaicity.com/embed/OneWife001x" },
+    { id: "now-that-i-can-control-reality-6-1JdXN6yeMdN", code: "1JdXN6yeMdN", title: "Reality 6", thumbnail: "https://cdn1.images.hentaicity.com/videos/0807/38331/main.jpg", duration: "07:03", embedUrl: "https://www.hentaicity.com/embed/1JdXN6yeMdN", provider: "city" },
+    { id: "one-wife-1-OneWife001x", code: "OneWife001x", title: "One Wife 1", thumbnail: "https://cdn1.images.hentaicity.com/videos/0739/38322/main.jpg", duration: "23:36", embedUrl: "https://www.hentaicity.com/embed/OneWife001x", provider: "city" },
   ]);
   assert.equal(cards.some((card) => JSON.stringify(card).includes("preview.webp")), false, "the hover trailer is not a card field");
   // A bare id works too; a slug without a usable id does not.

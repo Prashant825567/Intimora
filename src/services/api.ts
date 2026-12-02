@@ -15,7 +15,7 @@ import { recordDiagnostic } from "./diagnostics.mjs";
 import { registerEntry } from "./identity.mjs";
 import { playbackSources, trailerSource } from "./media-source.mjs";
 import { ensureViewerToken, viewerQuery } from "./premium-viewer.mjs";
-import { fetchAnimeStream, hlsPlayable, isHlsLink } from "./anime-api.mjs";
+import { fetchAnimeStream, fetchAnimeIframe, hlsPlayable, isHlsLink } from "./anime-api.mjs";
 import { LIKE_COUNT_BATCH_SIZE, parseLikeCounts } from "./like-counts.mjs";
 
 const visitor = createVisitorRequest({
@@ -358,12 +358,16 @@ export const resolveBackendTarget = (pinned?: string) => visitor.resolveTarget(p
 // but the source host denies the segments to this page (referrer/origin check).
 export type AnimeStreamReason = "ok" | "no-id" | "no-link" | "unreachable" | "refused";
 
-export async function fetchAnimeStreamUrl(id: string): Promise<{ url: string | null; reason: AnimeStreamReason }> {
+export async function fetchAnimeStreamUrl(id: string, provider?: "city" | "tv"): Promise<{ url: string | null; kind?: "media" | "iframe"; reason: AnimeStreamReason }> {
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(id)) return { url: null, reason: "no-id" };
-  const url = await fetchAnimeStream(id);
-  if (!url) return { url: null, reason: "no-link" };
-  if (isHlsLink(url) && !(await hlsPlayable(url))) return { url: null, reason: "refused" };
-  return { url, reason: "ok" };
+  const mediaUrl = await fetchAnimeStream(id, { provider: provider ?? "city" });
+  if (mediaUrl) {
+    if (isHlsLink(mediaUrl) && !(await hlsPlayable(mediaUrl))) return { url: null, reason: "refused" };
+    return { url: mediaUrl, kind: "media", reason: "ok" };
+  }
+  const iframeUrl = await fetchAnimeIframe(id, { provider: provider ?? "city" });
+  if (iframeUrl) return { url: iframeUrl, kind: "iframe", reason: "ok" };
+  return { url: null, reason: "no-link" };
 }
 
 export const fetchVideos = (cursor?: BackendCursor | null, limit?: number) => {
