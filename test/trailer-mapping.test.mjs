@@ -55,9 +55,17 @@ test("a premium answer's trailer survives mapping, from the record or from metad
   assert.equal(fromMetadata.fallbackVideoUrl, undefined);
   assert.equal(fromMetadata.trailerUrl, file);
 
+  // A free title's direct BestFile/B2 link must beat the backend's generic byte
+  // route. The old order returned `/stream` first, so a resolved CDN link was
+  // never used and the server streamed the bytes instead.
+  const cdn = "https://f000.backblazeb2.com/file/bucket/clip.mp4?Authorization=abc";
+  const free = mapped({ id: "v-1", title: "T", streamUrl: "/api/videos/v-1/stream", cdnUrl: cdn });
+  assert.equal(free.videoUrl, cdn, "the resolved CDN link is what plays");
+  assert.equal(free.fallbackVideoUrl, `${backend}/api/videos/v-1/stream`);
+
   // A premium window that is open arrives with its tokenised stream, and that link
-  // is used exactly as issued.
-  const open = mapped({ ...record, locked: false, premium: true, streamUrl: "/api/videos/v-1/stream?t=abc" });
+  // is used exactly as issued even when a CDN link rides along.
+  const open = mapped({ ...record, locked: false, premium: true, cdnUrl: cdn, streamUrl: "/api/videos/v-1/stream?t=abc" });
   assert.equal(open.videoUrl, `${backend}/api/videos/v-1/stream?t=abc`);
   assert.equal(open.fallbackVideoUrl, undefined, "a premium title has no bare-stream fallback");
   // A premium title with no issued link and a trailer still plays the trailer and

@@ -496,10 +496,18 @@ function premiumTitleOf(apiVideo: ApiVideo): boolean {
 // has neither), instead of asking `/stream` for a JSON refusal.
 function streamLink(apiVideo: ApiVideo, backend: string): string {
   const issued = mediaLinkFrom(apiVideo.streamUrl, backend, "stream");
-  if (issued) return issued;
-  if (premiumTitleOf(apiVideo)) return "";
+  // A premium title only ever plays the link the backend issued for this answer;
+  // a public CDN link must never bypass that decision.
+  if (premiumTitleOf(apiVideo)) return issued || "";
   const playback = playbackSources(apiVideo, backend, apiVideo.id);
-  return playback.videoUrl;
+  // `streamUrl` on a free title is normally the backend's own byte route, so it
+  // must not win over a BestFile/B2 link the same answer already resolved. The
+  // browser should fetch that direct link instead of asking this server to
+  // stream the bytes again.
+  const direct = playback.fallbackVideoUrl && playback.videoUrl !== playback.fallbackVideoUrl
+    ? playback.videoUrl
+    : "";
+  return direct || issued || playback.videoUrl;
 }
 
 export const mapApiVideoToVideo = (apiVideo: ApiVideo, backend: string): Video => {
