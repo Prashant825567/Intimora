@@ -146,14 +146,12 @@ test("anime cards come from the live anime API, recent before popular, and play 
     await page.getByRole("button", { name: /I AM 18/i }).click();
     await page.getByRole("heading", { name: "All Videos" }).waitFor();
 
-    // All Videos is Desi, then Anime: the live anime cards sit in the Anime row,
-    // never mixed into the Desi grid.
-    const desiRow = page.getByRole("region", { name: "Desi videos" });
-    await desiRow.waitFor();
-    assert.equal(await desiRow.locator(".video-card--anime").count(), 0, "no anime card in the Desi row");
-    const allAnimeRow = page.getByRole("region", { name: "Anime videos" });
-    await allAnimeRow.waitFor();
-    assert.equal(await allAnimeRow.locator(".video-card--anime").count(), 3, "the Anime row holds the recent cards");
+    // All Videos is one mixed grid: the live anime cards sit beside the
+    // catalogue cards, not in a separate category row.
+    await page.locator("main .video-card--anime").first().waitFor();
+    assert.equal(await page.locator("main .video-card--anime").count(), 3, "the live anime cards are mixed into All Videos");
+    assert.equal(await page.getByRole("region", { name: "Desi videos" }).count(), 0, "All Videos no longer stacks category rows");
+    assert.equal(await page.getByRole("region", { name: "Anime videos" }).count(), 0, "the anime cards are in the main grid, not a separate row");
 
     await page.getByRole("button", { name: "Anime", exact: true }).click();
     await page.getByRole("heading", { name: "Anime", exact: true }).waitFor();

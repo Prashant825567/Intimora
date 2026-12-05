@@ -68,19 +68,40 @@ function VideoGrid({ videos, onPlay, onShare, onSave, account, liveLikes, sponso
   );
 }
 
-// A titled block inside All Videos. Nothing in it means the block is not drawn.
-function HomeRow({ id, title, count, children }: { id: string; title: string; count: number; children: React.ReactNode }) {
-  if (!count) return null;
-  return (
-    <section aria-label={`${title} videos`} data-row={id}>
-      <div className="flex items-center gap-2 mb-4">
-        <TrendingUp className="w-4 h-4" style={{ color: "#c9a84c" }} />
-        <h3 className="text-white font-bold text-lg">{title}</h3>
-        <span className="text-gray-600 text-sm">({count})</span>
-      </div>
-      {children}
-    </section>
-  );
+type HomeEntry =
+  | { kind: "video"; video: Video }
+  | { kind: "anime"; card: AnimeCardData }
+  | { kind: "sponsored"; card: SponsoredCardData };
+
+// All Videos is one feed, not one row per source. The round-robin keeps Desi,
+// catalogue anime, live anime and Premium from bunching up, and a sponsored card
+// takes every fourth slot after the first four items. A trailing ad is never
+// added, so the grid ends on the catalogue.
+function mixHomeEntries(groups: HomeEntry[][], sponsored: SponsoredCardData[], every = 4): HomeEntry[] {
+  const queues = groups.map((group) => group.slice());
+  const merged: HomeEntry[] = [];
+  let next = 0;
+  let sponsorIndex = 0;
+  while (queues.some((queue) => queue.length > 0)) {
+    let advanced = false;
+    for (let offset = 0; offset < queues.length; offset += 1) {
+      const index = (next + offset) % queues.length;
+      const queue = queues[index];
+      if (!queue.length) continue;
+      merged.push(queue.shift() as HomeEntry);
+      next = (index + 1) % queues.length;
+      advanced = true;
+      break;
+    }
+    if (!advanced) break;
+    // Only put an ad in a slot that still has a catalogue card after it, so the
+    // grid never ends on a sponsored card.
+    if (queues.some((queue) => queue.length > 0) && merged.length % every === 0 && sponsorIndex < sponsored.length) {
+      merged.push({ kind: "sponsored", card: sponsored[sponsorIndex] });
+      sponsorIndex += 1;
+    }
+  }
+  return merged;
 }
 
 function useLocalDayClock() {
@@ -402,6 +423,14 @@ function App() {
     }
     return cards;
   }, [animeRows]);
+  // The All tab mixes every source into one grid instead of stacking category
+  // rows: catalogue Desi, catalogue anime, live anime and Premium take turns.
+  const allEntries = useMemo(() => mixHomeEntries([
+    desiVideos.map((video) => ({ kind: "video" as const, video })),
+    animeCatalogue.map((video) => ({ kind: "video" as const, video })),
+    anime.map((card) => ({ kind: "anime" as const, card })),
+    premiumVideos.map((video) => ({ kind: "video" as const, video })),
+  ], sponsored), [desiVideos, animeCatalogue, anime, premiumVideos, sponsored]);
   // The record a like/save needs for an external title. It is built from the card
   // itself, so a card drawn from a stored account entry — where the source's own
   // rows may no longer carry the title — behaves exactly like a fresh one. Nothing
@@ -437,7 +466,7 @@ function App() {
   const homeCount = homeFilter === "sponsored" ? sponsored.length
     : homeFilter === "anime" ? homeVideos.length + anime.length
       : homeFilter === "premium" ? premiumVideos.length
-      : homeFilter === "all" ? desiVideos.length + animeCatalogue.length + anime.length + sponsored.length + premiumVideos.length
+      : homeFilter === "all" ? allEntries.length
         : homeVideos.length;
   const feeds: Record<FeedView, Video[]> = { Trending: trending, New: newReleases, Exclusive: exclusive };
   const feedLabels: Record<FeedView, { title: string; subtitle: string; empty: string }> = {
@@ -461,7 +490,10 @@ function App() {
     return merged;
   }, [anime, submittedQuery, searchAnimeResults]);
   const currentFeed = activeView === "Home" ? homeVideos : activeView === "Categories" ? videos : feeds[activeView];
-  const hasMoreVisible = visibleCount < currentFeed.length;
+  // The All grid also draws live anime and sponsored cards, so its total is not
+  // the catalogue's `homeVideos.length`.
+  const homeFeedLength = activeView === "Home" && homeFilter === "all" ? allEntries.length : currentFeed.length;
+  const hasMoreVisible = visibleCount < homeFeedLength;
 
   // Keep rendering a small number of cards at a time even while catalog pages
   // are collected in the background for correct ranking/filtering.
@@ -470,11 +502,11 @@ function App() {
     const element = loaderRef.current;
     if (!element) return;
     const observer = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) setVisibleCount((count) => Math.min(count + DISPLAY_PAGE_SIZE, currentFeed.length));
+      if (entries[0].isIntersecting) setVisibleCount((count) => Math.min(count + DISPLAY_PAGE_SIZE, homeFeedLength));
     }, { rootMargin: "300px" });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [accessGranted, initialLoading, apiError, submittedQuery, activeView, catalogStatus, hasMoreVisible, visibleCount, currentFeed.length]);
+  }, [accessGranted, initialLoading, apiError, submittedQuery, activeView, catalogStatus, hasMoreVisible, visibleCount, homeFeedLength]);
 
   // The screen says what actually happened: the host's check page coming back,
   // the browser blocking the answer, or the server's own error status.
@@ -813,34 +845,31 @@ function App() {
                     </>
                   ) : <p className="home-empty">No anime videos yet.</p>
                 ) : homeFilter === "all" ? (
-                  // All Videos is four rows, in this order: Desi, Anime,
-                  // Sponsored, Premium. A row with nothing in it is not drawn.
-                  <>
-                    <div className="space-y-9">
-                      <HomeRow id="desi" title="Desi" count={desiVideos.length}>
-                        <VideoGrid videos={desiVideos.slice(0, visibleCount)} onPlay={handlePlayVideo} onShare={setShareVideo} onSave={handleSave} account={account} liveLikes={liveLikes} />
-                      </HomeRow>
-                      <HomeRow id="anime" title="Anime" count={animeCatalogue.length + anime.length}>
-                        {animeCatalogue.length > 0 && (
-                          <VideoGrid videos={animeCatalogue.slice(0, visibleCount)} onPlay={handlePlayVideo} onShare={setShareVideo} onSave={handleSave} account={account} liveLikes={liveLikes} />
-                        )}
-                        {anime.length > 0 && (
-                          <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4${animeCatalogue.length ? " mt-4" : ""}`}>
-                            {anime.slice(0, visibleCount).map((card) => renderAnimeCard(card))}
-                          </div>
-                        )}
-                      </HomeRow>
-                      <HomeRow id="sponsored" title="Sponsored" count={sponsored.length}>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-                          {sponsored.map((card) => <SponsoredCard key={card.id} card={card} onPlay={setActiveSponsored} />)}
-                        </div>
-                      </HomeRow>
-                      <HomeRow id="premium" title="Premium" count={premiumVideos.length}>
-                        <VideoGrid videos={premiumVideos.slice(0, visibleCount)} onPlay={handlePlayVideo} onShare={setShareVideo} onSave={handleSave} account={account} liveLikes={liveLikes} />
-                      </HomeRow>
-                    </div>
-                    {homeVideos.length > 0 && listFooter(homeVideos.length)}
-                  </>
+                  allEntries.length ? (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
+                        {allEntries.slice(0, visibleCount).map((entry) => {
+                          if (entry.kind === "sponsored") {
+                            return <SponsoredCard key={entry.card.id} card={entry.card} onPlay={setActiveSponsored} />;
+                          }
+                          if (entry.kind === "anime") return renderAnimeCard(entry.card);
+                          return (
+                            <VideoCard
+                              key={entry.video.id}
+                              video={liveLikes.withCount(entry.video)}
+                              onPlay={handlePlayVideo}
+                              onShare={setShareVideo}
+                              onSave={handleSave}
+                              saved={account.isSaved(entry.video.id)}
+                              savePending={account.pending.has(`save:${entry.video.id}`)}
+                              observeLikes={liveLikes.observe}
+                            />
+                          );
+                        })}
+                      </div>
+                      {listFooter(allEntries.length)}
+                    </>
+                  ) : <p className="home-empty">No videos yet.</p>
                 ) : homeVideos.length ? (
                   <>
                     <VideoGrid videos={homeVideos.slice(0, visibleCount)} onPlay={handlePlayVideo} onShare={setShareVideo} onSave={handleSave} account={account} liveLikes={liveLikes} sponsored={sponsored} onPlaySponsored={(card) => setActiveSponsored(card)} />
