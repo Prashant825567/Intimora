@@ -2273,3 +2273,26 @@ input:focus-visible {
     transform: none !important;
   }
 }
+
+/* ---- Download button lock badge ---- */
+.video-download__lock {
+  z-index: 1;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
+}
+
+.video-download__lock.is-unlocked {
+  background: linear-gradient(135deg, #f6df9f, #c9a84c);
+  color: #000;
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 12px rgba(201, 168, 76, 0.7);
+}
+
+.video-download__lock.is-locked {
+  background: #14110b;
+  color: #b9a77c;
+  border-color: rgba(201, 168, 76, 0.35);
+}
+
+.video-download:hover .video-download__lock.is-unlocked {
+  transform: scale(1.12) rotate(-8deg);
+}

@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useLayoutEffect } from "react";
 import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize,
   SkipBack, SkipForward, Share2, Heart,
-  ThumbsUp, Flag, X
+  ThumbsUp, Flag, X, Download, Lock, LockOpen
 } from "lucide-react";
 import type { Video } from "../data/mockVideos";
 import { isPremiumLabel } from "../utils/video-labels";
@@ -92,7 +92,7 @@ function unlockOrientation() {
 
 // `onSignIn` stays in the props for the caller, but the player itself no longer
 // sends anyone to sign in: the backend's answer decides what plays.
-const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOpen, onClose, onShare, liked, saved, likePending, savePending, onLike, onSave, actionError, signedIn, accountChecking, onRefreshVideo }) => {
+const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOpen, onClose, onShare, liked, saved, likePending, savePending, onLike, onSave, actionError, signedIn, accountChecking, onRefreshVideo, onSignIn }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   // A fresh answer from the backend (a re-issued link, or the member's full stream
   // where the first answer only had a trailer) replaces what this player was opened
@@ -538,6 +538,40 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
     setMuted(!muted);
   };
 
+  // Download is a signed-in feature: a guest is sent to the sign-in page, and a
+  // member gets the same source they are watching. A backend stream link carries
+  // `download=1` so its answer is an attachment; a CDN/B2 link already is one.
+  const handleDownload = () => {
+    if (!signedIn) {
+      onSignIn();
+      return;
+    }
+    const raw = source || video.videoUrl || video.fallbackVideoUrl || "";
+    if (!raw) return;
+    let href = raw;
+    try {
+      const url = new URL(raw, window.location.origin);
+      if (video.backendBase) {
+        const backendOrigin = new URL(video.backendBase).origin;
+        if (url.origin === backendOrigin && url.pathname.includes("/stream")) {
+          url.searchParams.set("download", "1");
+        }
+      }
+      href = url.href;
+    } catch { /* Keep the plain link. */ }
+    const name = (video.title || video.id || "video")
+      .replace(/[^A-Za-z0-9._-]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 70) || video.id || "video";
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = name + ".mp4";
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = parseFloat(e.target.value);
     setVolume(val);
@@ -951,6 +985,24 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
               <Share2 className="w-4 h-4" />
               Share
             </button>
+            <span className="video-download relative inline-flex">
+              <button
+                type="button"
+                onClick={handleDownload}
+                aria-label={signedIn ? "Download video" : "Sign in to download video"}
+                title={signedIn ? "Download video" : "Sign in to download"}
+                className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold border border-gray-700 bg-gray-800 text-gray-300 hover:border-yellow-700 hover:text-yellow-400 transition"
+              >
+                <Download className="w-4 h-4" />
+                Download
+              </button>
+              <span
+                className={`video-download__lock pointer-events-none absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full border shadow ${signedIn ? "is-unlocked" : "is-locked"}`}
+                aria-hidden="true"
+              >
+                {signedIn ? <LockOpen className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+              </span>
+            </span>
             <button className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold border border-gray-700 bg-gray-800 text-gray-300 hover:border-gray-600 transition">
               <Flag className="w-4 h-4" />
               Report
