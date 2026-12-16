@@ -20,33 +20,61 @@ interface VideoCardProps {
 // grid reads like a wall of thumbnails, and the image is never cropped or
 // zoomed.
 const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, saved, savePending, observeLikes }) => {
-  const [hovered, setHovered] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   useEffect(() => {
     if (!cardRef.current) return;
     return observeLikes(cardRef.current, video);
   }, [observeLikes, video.id, video.backendBase]);
+  // A cached image can finish before React attaches onLoad; check once on mount.
+  useEffect(() => {
+    const img = imageRef.current;
+    if (img && img.complete && img.naturalWidth > 0) setLoaded(true);
+  }, [video.thumbnail]);
+
+  // Pointer-following 3D tilt for a mouse. Touch devices keep the flat card so
+  // scrolling never fights a transform, and reduced-motion users get none.
+  const resetTilt = () => {
+    const el = cardRef.current;
+    if (!el) return;
+    el.style.setProperty("--rx", "0deg");
+    el.style.setProperty("--ry", "0deg");
+  };
+  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = cardRef.current;
+    if (!el || e.pointerType === "touch") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    el.style.setProperty("--rx", `${(-py * 8).toFixed(2)}deg`);
+    el.style.setProperty("--ry", `${(px * 10).toFixed(2)}deg`);
+    el.style.setProperty("--mx", `${((px + 0.5) * 100).toFixed(1)}%`);
+    el.style.setProperty("--my", `${((py + 0.5) * 100).toFixed(1)}%`);
+  };
 
   return (
     <div
       ref={cardRef}
-      className="video-card group cursor-pointer"
-      style={{
-        transform: hovered ? "translateY(-2px)" : "translateY(0)",
-        transition: "transform 200ms ease",
-      }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      className={`video-card group cursor-pointer${loaded ? " is-loaded" : ""}`}
+      onPointerMove={handleMove}
+      onPointerLeave={resetTilt}
     >
       <div className="video-card__media relative overflow-hidden rounded-lg" style={{ aspectRatio: "16/9" }}>
         <img
+          ref={imageRef}
           src={video.thumbnail}
           crossOrigin={mediaCrossOrigin(video.thumbnail)}
           referrerPolicy="no-referrer"
           alt={video.title}
-          className="video-card__image w-full h-full object-contain"
+          className={`video-card__image w-full h-full object-contain${loaded ? " is-loaded" : ""}`}
           loading="lazy"
+          onLoad={() => setLoaded(true)}
+          onError={() => setLoaded(true)}
         />
+        <span className="video-card__shine" aria-hidden="true" />
 
         {/* Only our exclusive videos carry a badge — the sponsored card reuses
             this exact slot. Ordinary categories stay off the artwork. */}

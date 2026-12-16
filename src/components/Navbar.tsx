@@ -24,9 +24,10 @@ const Navbar: React.FC<NavbarProps> = ({ searchQuery, onSearchChange, onSearchSu
     <nav
       className="site-nav fixed top-0 left-0 right-0 z-50 border-b border-yellow-900/20"
       style={{
-        background: "rgba(8,8,8,0.97)",
-        backdropFilter: "blur(20px)",
-        boxShadow: "0 2px 30px rgba(0,0,0,0.8)",
+        background: "linear-gradient(180deg, rgba(15,13,10,0.92), rgba(7,7,7,0.86))",
+        backdropFilter: "blur(22px) saturate(140%)",
+        WebkitBackdropFilter: "blur(22px) saturate(140%)",
+        boxShadow: "0 10px 40px rgba(0,0,0,0.55)",
       }}
     >
       <div className="site-nav__container max-w-[1600px] mx-auto px-4">

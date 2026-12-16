@@ -58,7 +58,7 @@ function VideoGrid({ videos, onPlay, onShare, onSave, account, liveLikes, sponso
 }) {
   const entries = interleaveSponsored(videos, sponsored ?? []);
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
+    <div className="video-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
       {entries.map((entry) => entry.kind === "sponsored" ? (
         <SponsoredCard key={entry.card.id} card={entry.card} onPlay={(card) => onPlaySponsored?.(card)} />
       ) : (
@@ -713,10 +713,10 @@ function App() {
   ) : null;
 
   const listFooter = (total: number) => (
-    <div ref={loaderRef} className="flex justify-center mt-10 py-6" aria-live="polite">
-      {visibleCount < total ? <span className="text-gray-500 text-sm">Loading more videos…</span>
-        : catalogStatus === "loading" ? <span className="text-gray-500 text-sm">Checking for more videos…</span>
-          : total > 0 && <p className="text-gray-700 text-sm">— You've reached the end —</p>}
+    <div ref={loaderRef} className="list-footer flex justify-center mt-10 py-6" aria-live="polite">
+      {visibleCount < total ? <span className="list-footer__loading text-gray-500 text-sm"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Loading more videos…</span>
+        : catalogStatus === "loading" ? <span className="list-footer__loading text-gray-500 text-sm"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Checking for more videos…</span>
+          : total > 0 && <p className="list-footer__end text-gray-700 text-sm">— You've reached the end —</p>}
     </div>
   );
 
@@ -772,10 +772,23 @@ function App() {
             <button type="button" onClick={() => navigate("Home")}>Back to Home</button>
           </section>
         ) : initialLoading ? (
-          <div className="flex flex-col items-center justify-center py-40" role="status">
-            <img src="/logo.png" alt="Intimora" className="w-20 h-20 object-contain animate-pulse mb-6" />
-            <Loader2 className="w-8 h-8 animate-spin mb-4" style={{ color: "#c9a84c" }} />
-            <p className="text-gray-500 text-sm tracking-widest uppercase">Loading content...</p>
+          <div className="ui-loader" role="status">
+            <div className="ui-loader__stage" aria-hidden="true">
+              <span className="ui-loader__ring ui-loader__ring--outer" />
+              <span className="ui-loader__ring ui-loader__ring--inner" />
+              <img src="/logo.png" alt="" className="ui-loader__logo" />
+            </div>
+            <p className="ui-loader__text">Loading content...</p>
+            <div className="ui-loader__bar" aria-hidden="true"><span /></div>
+            <div className="ui-skeleton-grid" aria-hidden="true">
+              {Array.from({ length: 8 }).map((_, index) => (
+                <div key={index} className="skeleton-card" style={{ animationDelay: `${index * 90}ms` }}>
+                  <div className="skeleton-card__thumb" />
+                  <div className="skeleton-card__line skeleton-card__line--wide" />
+                  <div className="skeleton-card__line" />
+                </div>
+              ))}
+            </div>
           </div>
         ) : apiError ? (
           <div className="flex flex-col items-center justify-center py-32">
@@ -807,7 +820,7 @@ function App() {
               <section aria-label={homeTitle}>
                 <div className="flex items-center gap-2 mb-5" style={{ color: "#c9a84c" }}>
                   <TrendingUp className="w-5 h-5" />
-                  <h2 className="text-white font-bold text-xl">{homeTitle}</h2>
+                  <h2 className="section-heading text-white font-bold text-xl">{homeTitle}</h2>
                   <span className="text-gray-600 text-sm ml-1">({homeCount})</span>
                 </div>
                 {homeFilter === "sponsored" ? (
