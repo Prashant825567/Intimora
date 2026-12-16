@@ -313,8 +313,17 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
     sourceSwapped.current = true;
     resumeAt.current = Number.isFinite(element.currentTime) && element.currentTime > 0 ? element.currentTime : 0;
     recoveries.current = 0;
-    setSource(fallback);
-    setCrossOrigin(sourceCrossOrigin(fallback, video.fallbackVideoUrl));
+    // The CDN link just failed, so the fallback asks the backend for the Telegram
+    // byte stream directly instead of letting it redirect to that same dead link
+    // again.
+    let bytesFallback = fallback;
+    try {
+      const url = new URL(fallback, window.location.origin);
+      url.searchParams.set("source", "telegram");
+      bytesFallback = url.href;
+    } catch { /* Keep the plain stream URL. */ }
+    setSource(bytesFallback);
+    setCrossOrigin(sourceCrossOrigin(bytesFallback, video.fallbackVideoUrl));
     return true;
   };
 
