@@ -74,7 +74,7 @@ export default function PremiumPanel({ user, backend, onChanged }: Props) {
       const result = await redeemReferrals(user, count, backend);
       if (result.status) setStatus(result.status);
       if (result.entry) {
-        setMessage(`${formatPremiumWindow(result.entry.seconds)} premium add ho gaya. Ab full videos chalengi.`);
+        setMessage(`${formatPremiumWindow(result.entry.seconds)} of premium added. Full videos are now unlocked.`);
         onChanged?.();
       }
       setRevision((value) => value + 1);
@@ -96,28 +96,28 @@ export default function PremiumPanel({ user, backend, onChanged }: Props) {
   return (
     <section className="dashboard__section premium-panel" aria-label="Premium">
       <h2><Sparkles size={19} /> Premium</h2>
-      {loading && !status ? <p className="dashboard__empty"><Loader2 className="inline w-4 h-4 animate-spin" /> Premium status load ho raha hai…</p>
+      {loading && !status ? <p className="dashboard__empty"><Loader2 className="inline w-4 h-4 animate-spin" /> Loading premium status…</p>
         : failing ? (
           <div className="dashboard__empty">
-            <p role="alert">Premium status abhi nahi aa paya.</p>
+            <p role="alert">Could not load premium status right now.</p>
             <button type="button" className="catalog-status__retry" onClick={() => setRevision((value) => value + 1)}>Retry premium</button>
           </div>
         ) : status ? (
           <>
             {active && secondsLeft > 0 ? (
               <p className="premium-panel__state premium-panel__state--active" role="status">
-                <ShieldCheck className="inline w-4 h-4" /> Premium active · {formatPremiumWindow(secondsLeft)} baaki
+                <ShieldCheck className="inline w-4 h-4" /> Premium active · {formatPremiumWindow(secondsLeft)} left
               </p>
             ) : active ? (
               // The countdown reached the server's end date: the window is over,
               // and the panel says so before the next status read confirms it.
-              <p className="premium-panel__state" role="status">Premium window khatam ho gaya — premium videos ka sirf trailer chalega.</p>
+              <p className="premium-panel__state" role="status">Premium window has ended — premium videos play trailer only.</p>
             ) : (
-              <p className="premium-panel__state" role="status">Premium active nahi hai — premium videos ka sirf trailer chalega.</p>
+              <p className="premium-panel__state" role="status">Premium is not active — premium videos play trailer only.</p>
             )}
             <p className="account-hint">
-              Referrals: {status.referrals.available} available · {status.referrals.used} used · {status.referrals.total} total
-              {status.referrals.hoursEach ? ` · har referral ${status.referrals.hoursEach} ghanta` : ""}
+              Referral premium: {status.referrals.available} available · {status.referrals.used} used · {status.referrals.total} total
+              {status.referrals.hoursEach ? ` · each referral = ${status.referrals.hoursEach}h` : ""}
             </p>
             {available > 0 ? (
               <div className="premium-panel__redeem">
@@ -128,31 +128,33 @@ export default function PremiumPanel({ user, backend, onChanged }: Props) {
                   </button>
                 ))}
               </div>
-            ) : <p className="dashboard__empty">Abhi koi referral available nahi hai. Naya referral aane par yahan redeem kar sakte hain.</p>}
+            ) : <p className="dashboard__empty">No referrals available yet. Redeem them here when a new referral arrives.</p>}
             {message && <p className="account-hint" role="status">{message}</p>}
             {status.referrals.availableCodes.length > 0 && (
-              <p className="account-hint">Codes: {status.referrals.availableCodes.slice(0, 4).join(", ")}</p>
+              <p className="account-hint">Available codes: {status.referrals.availableCodes.slice(0, 4).join(", ")}</p>
             )}
           </>
         ) : null}
-      {history && history.periods.length > 0 && (
-        <div className="premium-panel__history">
-          <h3>Premium history</h3>
-          <p className="account-hint">
-            Total {formatPremiumWindow(history.total.seconds)}
-            {history.total.amountPaise ? ` · ₹${(history.total.amountPaise / 100).toFixed(2)}` : ""}
-          </p>
-          <ul>
-            {history.periods.slice(0, 6).map((period) => (
-              <li key={period.id || `${period.source}-${period.at}-${period.seconds}`}>
-                <span>{period.source}</span>
-                <span>{formatPremiumWindow(period.seconds)}</span>
-                {period.amountPaise ? <span>₹{(period.amountPaise / 100).toFixed(2)}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className="premium-panel__history">
+        <h3>Premium history</h3>
+        {history && history.periods.length > 0 ? (
+          <>
+            <p className="account-hint">
+              Total {formatPremiumWindow(history.total.seconds)}
+              {history.total.amountPaise ? ` · ₹${(history.total.amountPaise / 100).toFixed(2)}` : ""}
+            </p>
+            <ul>
+              {history.periods.slice(0, 6).map((period) => (
+                <li key={period.id || `${period.source}-${period.at}-${period.seconds}`}>
+                  <span>{period.source === "referral" ? "Referral" : period.source}</span>
+                  <span>{formatPremiumWindow(period.seconds)}</span>
+                  {period.amountPaise ? <span>₹{(period.amountPaise / 100).toFixed(2)}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : !loading && !failing ? <p className="dashboard__empty">No premium history yet.</p> : null}
+      </div>
     </section>
   );
 }

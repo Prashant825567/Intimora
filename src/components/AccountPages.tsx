@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bookmark, Check, Copy, Heart, Loader2, LogOut, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bookmark, Check, Copy, Heart, Loader2, LogOut, ShieldCheck, User, Users } from "lucide-react";
 import type { Video } from "../data/mockVideos";
 import type { AccountController } from "../hooks/useAccount";
 import type { AnimeCard as AnimeCardData } from "../services/anime-api.mjs";
@@ -34,10 +34,10 @@ interface Props {
 const validName = (value: string) => value.trim().length >= 1 && value.trim().length <= 100;
 const validUsername = (value: string) => /^[A-Za-z0-9_]{3,30}$/.test(value.trim());
 
-type DashboardTab = "overview" | "liked" | "saved" | "referrals";
+type DashboardTab = "library" | "liked" | "saved" | "referrals";
 
 export default function AccountPages({ page, account, videos, catalogLoading, catalogUnavailable, onRetryCatalog, renderVideos, renderAnime, onPage, onBack, onPremiumChanged }: Props) {
-  const [tab, setTab] = useState<DashboardTab>("overview");
+  const [tab, setTab] = useState<DashboardTab>("library");
   const [name, setName] = useState(account.identity?.displayName || "");
   const [username, setUsername] = useState("");
   const [referral, setReferral] = useState("");
@@ -211,19 +211,20 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
     <section className="dashboard" aria-label="Your dashboard">
       <div className="dashboard__header">
         <div className="dashboard__identity">
-          <div className="dashboard__avatar" aria-hidden="true">{profile.name.charAt(0).toUpperCase()}</div>
-          <div className="min-w-0"><p className="account-eyebrow">YOUR ACCOUNT</p><h1>{profile.name}</h1><p>@{profile.username}{profile.email ? ` · ${profile.email}` : ""}</p></div>
+          <div className="dashboard__avatar dashboard__avatar--blank" aria-label="Profile picture placeholder"><User size={30} aria-hidden="true" /></div>
+          <div className="min-w-0">
+            <p className="account-eyebrow">YOUR ACCOUNT</p>
+            <h1>{profile.name}</h1>
+            <p>{profile.email || "No email on this account"}</p>
+            <p className="dashboard__handle">@{profile.username}</p>
+          </div>
         </div>
         <button type="button" className="dashboard__logout" onClick={() => { void account.logout().catch(() => setFormError("Could not sign out. Please try again.")); }}><LogOut size={16} /> Sign out</button>
       </div>
       {formError && <p className="account-error" role="alert">{formError}</p>}
       {identity && <PremiumPanel user={identity} backend={profile.backendBase} onChanged={onPremiumChanged} />}
-      <div className="dashboard__code">
-        <div><span>Your referral code</span><strong>{profile.referralCode}</strong><small>Share this code with someone you invite.</small></div>
-        <button type="button" onClick={copyCode} aria-label="Copy referral code">{copied ? <Check size={17} /> : <Copy size={17} />} {copied ? "Copied" : "Copy"}</button>
-      </div>
       <div className="dashboard__tabs" role="tablist" aria-label="Dashboard sections">
-        {([["overview", "Overview"], ["liked", "Liked"], ["saved", "Saved"], ["referrals", "Referrals"]] as const).map(([key, label]) => (
+        {([["library", "Library"], ["liked", "Liked"], ["saved", "Saved"], ["referrals", "Referrals"]] as const).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} className={`dashboard__tab ${tab === key ? "is-active" : ""}`} onClick={() => setTab(key)}>
             {label}
             {key === "liked" && <span>{hasLiked}</span>}
@@ -234,16 +235,16 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
 
       {catalogUnavailable && tab !== "referrals" && (profile.likedIds.length > 0 || profile.savedIds.length > 0) && <div className="catalog-status" role="status"><span>We could not check the full video catalog.</span><button type="button" className="catalog-status__retry" onClick={onRetryCatalog}>Retry</button></div>}
 
-      {tab === "overview" && (
+      {tab === "library" && (
         <>
-          <section className="dashboard__section" aria-label="Recently liked videos">
-            <h2><Heart size={19} /> Recently liked <span>{hasLiked}</span></h2>
+          <section className="dashboard__section" aria-label="Liked videos">
+            <h2><Heart size={19} /> Liked videos <span>{hasLiked}</span></h2>
             {liked.length ? renderVideos(liked.slice(0, 6)) : !profile.likedIds.length && !catalogLoading && !likedAnime.length ? <p className="dashboard__empty">No liked videos yet.</p> : null}
             {likedAnime.length > 0 && (renderAnime ? renderAnime(likedAnime.slice(0, 6)) : null)}
             {hasLiked > 6 && <button type="button" className="dashboard__more" onClick={() => setTab("liked")}>See all {hasLiked} liked <ArrowRight size={15} /></button>}
           </section>
-          <section className="dashboard__section" aria-label="Recently saved videos">
-            <h2><Bookmark size={19} /> Recently saved <span>{hasSaved}</span></h2>
+          <section className="dashboard__section" aria-label="Saved videos">
+            <h2><Bookmark size={19} /> Saved videos <span>{hasSaved}</span></h2>
             {saved.length ? renderVideos(saved.slice(0, 6)) : !profile.savedIds.length && !catalogLoading && !savedAnime.length ? <p className="dashboard__empty">No saved videos yet.</p> : null}
             {savedAnime.length > 0 && (renderAnime ? renderAnime(savedAnime.slice(0, 6)) : null)}
             {hasSaved > 6 && <button type="button" className="dashboard__more" onClick={() => setTab("saved")}>See all {hasSaved} saved <ArrowRight size={15} /></button>}
@@ -273,7 +274,12 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
 
       {tab === "referrals" && (
         <section className="dashboard__section" aria-label="Referral network">
-          <h2><Users size={19} /> Your referral network</h2>
+          <h2><Users size={19} /> Referrals</h2>
+          <div className="dashboard__code">
+            <div><span>Your referral code</span><strong>{profile.referralCode}</strong><small>Share this code with someone you invite.</small></div>
+            <button type="button" onClick={copyCode} aria-label="Copy referral code">{copied ? <Check size={17} /> : <Copy size={17} />} {copied ? "Copied" : "Copy"}</button>
+          </div>
+          <h3 className="dashboard__subheading">Referral tree</h3>
           {referralsEnabled && !treeLoading && !treeError && tree && <button type="button" className="catalog-status__retry" onClick={() => setTreeRevision((revision) => revision + 1)}>Refresh referrals</button>}
           {!referralsEnabled ? <p className="dashboard__empty">Referral details are temporarily unavailable while privacy protection is updated.</p>
             : treeLoading ? <p className="dashboard__empty">Loading referrals…</p>

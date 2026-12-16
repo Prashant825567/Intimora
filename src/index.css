@@ -1059,8 +1059,9 @@ img {
 .account-action-error { margin: 0 0 1rem; }
 .dashboard { max-width: 75rem; margin: 0 auto; padding-top: clamp(1rem, 3vw, 2rem); }
 .dashboard__header, .dashboard__identity { display: flex; align-items: center; gap: 1rem; }
-.dashboard__header { flex-wrap: wrap; justify-content: space-between; margin-bottom: 1.75rem; }
-.dashboard__identity { min-width: 0; }
+.dashboard__header { flex-direction: column; align-items: flex-start; justify-content: flex-start; margin-bottom: 1.75rem; }
+.dashboard__identity { min-width: 0; width: 100%; }
+.dashboard__avatar--blank { background: linear-gradient(145deg, #2a2418, #14110d); color: #8f7a4c; }
 .dashboard__avatar {
   display: grid;
   flex: none;
@@ -1892,7 +1893,8 @@ input:focus-visible {
     inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
-/* Shimmer while the thumbnail is still downloading. */
+/* Shimmer while the thumbnail is still downloading. Only cards that manage
+   their own loading state opt in, so anime and sponsored posters stay visible. */
 .video-card__media::before {
   content: "";
   position: absolute;
@@ -1900,9 +1902,14 @@ input:focus-visible {
   z-index: 0;
   background: linear-gradient(110deg, #111 8%, #221d14 18%, #111 33%);
   background-size: 200% 100%;
+  animation: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.video-card.is-loading .video-card__media::before {
   animation: shimmerSweep 1.5s linear infinite;
   opacity: 1;
-  transition: opacity 0.4s ease;
 }
 
 .video-card.is-loaded .video-card__media::before {
@@ -1913,9 +1920,14 @@ input:focus-visible {
 .video-card__image {
   position: relative;
   z-index: 1;
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.video-card__image.is-pending {
   opacity: 0;
   transform: scale(1.025);
-  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .video-card__image.is-loaded {
@@ -2296,3 +2308,9 @@ input:focus-visible {
 .video-download:hover .video-download__lock.is-unlocked {
   transform: scale(1.12) rotate(-8deg);
 }
+
+/* ---- Account dashboard polish ---- */
+.dashboard__identity p.dashboard__handle { margin-top: 0.15rem; color: #8f887c; font-size: 0.78rem; }
+.dashboard__avatar--blank svg { opacity: 0.9; }
+.dashboard__subheading { display: flex; align-items: center; margin: 1.5rem 0 0.75rem; color: #f0d080; font-size: 0.95rem; font-weight: 700; }
+.dashboard__section .dashboard__code { margin-bottom: 0.75rem; }

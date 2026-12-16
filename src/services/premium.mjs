@@ -157,23 +157,23 @@ export function parsePremiumPeriods(payload) {
 // The app's own wording. The host's sentence is never rendered, so a reflection or
 // an unescaped banner from a free host cannot reach the page.
 const MESSAGES = {
-  none_available: "Abhi koi referral available nahi. Naya referral aane par redeem karein.",
-  not_enough: "Itne referrals available nahi. Chhota number chunein.",
-  too_few: "Kam se kam 1 referral chahiye.",
+  none_available: "No referrals available right now. Redeem them when a new referral arrives.",
+  not_enough: "Not enough referrals available. Choose a smaller number.",
+  too_few: "At least 1 referral is needed.",
 };
 
 // The backend's own refusal sentences are mapped to stable codes; the app shows
 // its own wording so an unknown banner from a host is never rendered as-is.
 export function redeemErrorCode(message) {
   const value = typeof message === "string" ? message : "";
-  if (/available nahi/i.test(value)) return "none_available";
-  if (/^sirf\b/i.test(value)) return "not_enough";
-  if (/kam se kam/i.test(value)) return "too_few";
+  if (/available nahi|not available/i.test(value)) return "none_available";
+  if (/^sirf\b|^only\b/i.test(value)) return "not_enough";
+  if (/kam se kam|at least/i.test(value)) return "too_few";
   return "unavailable";
 }
 
 export function redeemErrorMessage(code) {
-  return MESSAGES[code] ?? "Premium redeem nahi ho paya. Thodi der baad try karein.";
+  return MESSAGES[code] ?? "Could not redeem premium. Please try again later.";
 }
 
 export const PREMIUM_CODES = ["none_available", "not_enough", "too_few", "unavailable"];

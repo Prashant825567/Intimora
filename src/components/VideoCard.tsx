@@ -58,7 +58,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, s
   return (
     <div
       ref={cardRef}
-      className={`video-card group cursor-pointer${loaded ? " is-loaded" : ""}`}
+      className={`video-card group cursor-pointer${loaded ? " is-loaded" : " is-loading"}`}
       onPointerMove={handleMove}
       onPointerLeave={resetTilt}
     >
@@ -69,7 +69,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, s
           crossOrigin={mediaCrossOrigin(video.thumbnail)}
           referrerPolicy="no-referrer"
           alt={video.title}
-          className={`video-card__image w-full h-full object-contain${loaded ? " is-loaded" : ""}`}
+          className={`video-card__image w-full h-full object-contain${loaded ? " is-loaded" : " is-pending"}`}
           loading="lazy"
           onLoad={() => setLoaded(true)}
           onError={() => setLoaded(true)}
