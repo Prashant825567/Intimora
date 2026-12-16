@@ -514,7 +514,7 @@ function App() {
     const failure = phpFailure();
     if (!failure) return "We could not load content right now. Please try again.";
     if (failure.kind === "check-page") return "The server answered with its verification page again. Tap retry.";
-    if (failure.kind === "blocked") return "The browser could not read the server's answer (its CORS headers are missing). Tap retry, or tell the site owner.";
+    if (failure.kind === "blocked") return "That server stopped answering properly, so another one is being tried. Tap retry to ask again.";
     if (failure.kind === "status") return `The server returned an error (${failure.status ?? "unknown"}). Tap retry.`;
     if (failure.kind === "shape") return "The server answered in a format this app cannot read. Tap retry.";
     if (phpConnectionBlocked()) return "This server could not complete its connection check. Tap retry to ask once more.";
@@ -722,7 +722,7 @@ function App() {
 
   return (
     <div className="min-h-screen" style={{ background: "#080808", color: "#fff" }}>
-      <Navbar searchQuery={searchQuery} onSearchChange={handleSearchChange} onSearchSubmit={handleSearch} activeView={activeBrowseView} onNavigate={navigate} accountLabel={account.status === "ready" ? "Account dashboard" : "Sign in"} accountInitial={account.profile?.name.charAt(0).toUpperCase()} onAccountClick={openAccount} />
+      <Navbar searchQuery={searchQuery} onSearchChange={handleSearchChange} onSearchSubmit={handleSearch} accountLabel={account.status === "ready" ? "Account dashboard" : "Sign in"} accountInitial={account.profile?.name.charAt(0).toUpperCase()} onAccountClick={openAccount} />
       <main className="site-main max-w-[1600px] mx-auto px-4 pt-24 pb-10">
         {actionError && !activeVideo && <p role="alert" className="account-action-error sticky top-20 z-40">{actionError}</p>}
         {/* A refused detail call is not a playback failure: the card's own link is

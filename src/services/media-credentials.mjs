@@ -1,14 +1,12 @@
-// Media from a PHP host needs its session cookie, and that cookie only travels
-// when the request is not a CORS one. Asking for `use-credentials` would fail
-// outright if that host sends no CORS headers on thumbnails, so the attribute is
-// dropped for that origin only: a plain <img>/<video> request still carries the
-// cookie, and the poster keeps working either way.
+// Media elements must never be forced into CORS mode here. The direct BestFile
+// Backblaze links do not send Access-Control-Allow-Origin, and a `crossorigin`
+// attribute turns that into a hard media error even though a plain <video>
+// request would play the bytes normally. It also strips the PHP host's session
+// cookie from a no-cors request, so the PHP host needs a plain request too.
 //
-// Which origin that is comes from discovery (`php: true`), so it is remembered
-// here whenever a target is selected; no host is hardcoded.
+// The selected PHP origin is still remembered for the rest of the app; only the
+// media attribute decision is uniform: no CORS attribute for any media source.
 const state = { phpOrigin: null };
-
-const ANONYMOUS = "anonymous";
 
 export function setPhpMediaOrigin(origin) {
   let value = null;
@@ -26,14 +24,9 @@ export function activePhpOrigin() {
   return state.phpOrigin;
 }
 
-export function mediaCrossOrigin(url) {
-  try {
-    if (!state.phpOrigin) return ANONYMOUS;
-    const base = globalThis.location?.href ?? "https://intimora.net/";
-    const target = new URL(String(url), base);
-    if (target.origin === state.phpOrigin) return undefined;
-  } catch {
-    // Fall through to the ordinary behaviour.
-  }
-  return ANONYMOUS;
+// Kept as a function because every media element reads it in one place. A plain
+// media load carries cookies for its own origin and is not blocked by a CDN that
+// offers no CORS headers.
+export function mediaCrossOrigin(_url) {
+  return undefined;
 }

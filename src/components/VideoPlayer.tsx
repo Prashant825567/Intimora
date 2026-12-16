@@ -52,16 +52,20 @@ interface VideoPlayerProps {
 
 type BufferedRange = { start: number; end: number };
 
-// A third-party CDN rarely sends CORS headers, and `anonymous` would turn that
-// into a hard load error. Only our own byte route keeps the attribute; a CDN
-// source is requested as a plain media load.
-function sourceCrossOrigin(url: string, fallback?: string) {
-  return fallback && url !== fallback ? undefined : mediaCrossOrigin(url);
+// Both the backend byte route and a third-party CDN are plain media loads. A
+// `crossorigin` attribute would make a CDN that sends no CORS headers fail, and
+// it would strip the backend's own session cookie.
+function sourceCrossOrigin(url: string, _fallback?: string) {
+  return mediaCrossOrigin(url);
 }
 
 // Only the selected player is preloaded, after the age gate. This is a browser
 // hint rather than a byte limit; honor data-saver and very slow connections.
-function preloadHint(): "auto" | "metadata" {
+// A shared /watch link opens with no play click, so it asks for metadata only:
+// `auto` made the browser pull the whole file before anyone pressed play, which
+// is what made a shared link load all the data and open slowly.
+function preloadHint(startOnOpen: boolean): "auto" | "metadata" {
+  if (!startOnOpen) return "metadata";
   const connection = typeof navigator === "undefined" ? undefined
     : (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   return connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g"
@@ -101,7 +105,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
   const progressRef = useRef<HTMLDivElement>(null);
   const playAttempt = useRef(0);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [preload] = useState(preloadHint);
+  const [preload] = useState(() => preloadHint(startOnOpen));
   // The URL a media element is actually loading. It is the CDN file when the
   // backend offered one, and it moves to the byte stream if that link fails.
   // A locked video (premium, not active for this visitor) plays its trailer and

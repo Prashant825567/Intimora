@@ -20,6 +20,12 @@ export interface VisitorRequest {
   // `headers` carries at most one header: a bearer token for a public read the
   // backend answers differently when it knows who is asking.
   requestJson(path: string, init?: Pick<RequestInit, "method" | "signal" | "body" | "headers">, pinnedBackend?: string): Promise<{ body: any; backend: string; invalidate(): void }>;
+  // Keeps a server out of this tab's selection for a short cooldown after it
+  // answered 200 with an unusable catalogue shape.
+  rejectBackend(backend: string): void;
+  // True only for a backend this page load was actually given by the load
+  // balancer (or that supplied a video it is showing).
+  isKnownBackend(origin: string): boolean;
 }
 
 export function createVisitorRequest(options: VisitorRequestOptions): VisitorRequest;

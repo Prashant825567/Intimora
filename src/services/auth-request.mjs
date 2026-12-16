@@ -61,9 +61,10 @@ function errorCode(status, error) {
   return "unavailable";
 }
 
-// Tokens are sent only to exact configured origins. The Worker is still used to
-// select the backend; this allowlist prevents a hostile selection from stealing
-// a Firebase token. Video actions may use their original, trusted backend.
+// Tokens are sent only to an origin that was vouched for: the one the load
+// balancer just named for this visitor (those URLs change on the balancer side,
+// so baking them in here would go stale), plus any extra origin the build
+// explicitly allows. An arbitrary host can never receive a Firebase token.
 export function createAuthenticatedRequest({
   selectBackend,
   allowedBackends,
@@ -72,9 +73,10 @@ export function createAuthenticatedRequest({
   // Resolves the visitor's target (backend + whether it is a PHP host). Without
   // it, the old single-origin behaviour is assumed.
   resolveTarget = null,
-  // The backend the load balancer just named. A PHP host discovered at runtime
-  // cannot be on a build-time allowlist, so it is trusted explicitly instead.
-  trustedPhpBackend = null,
+  // Whether an origin is one the load balancer has handed this page load. It
+  // cannot be on a build-time allowlist because the balancer's server list
+  // changes, so the runtime answer is the source of trust instead.
+  isTrustedBackend = null,
 } = {}) {
   const allowed = new Set(allowedBackends);
   // The one-time unlock navigation is only worth asking for once per request, and
@@ -114,7 +116,7 @@ export function createAuthenticatedRequest({
             ? effectiveMethod === "POST"
             : (effectiveMethod === "GET" ? GET_ROUTES.has(path) : POST_ROUTES.has(path)));
       const trusted = allowed.has(target.origin)
-        || (php && php === true && target.origin === publicBackendBase(trustedPhpBackend?.()));
+        || (typeof isTrustedBackend === "function" && isTrustedBackend(target.origin) === true);
       if (!routeAllowed || !trusted || target.pathname !== "/" || target.port) throw new AccountRequestError();
       // Refresh an expired visitor selection independently, but keep this
       // video's action pinned to the backend that supplied it.

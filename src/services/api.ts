@@ -1,10 +1,7 @@
 import type { Video } from "../data/mockVideos";
 import { createVisitorRequest } from "./visitor-route.mjs";
 import { PHP_ORIGIN_OVERRIDE } from "../config/php-backend.mjs";
-import {
-  activeTarget,
-  confirmPhpSession,
-  notePhpFailure,
+import { activeTarget, confirmPhpSession, notePhpFailure,
   phpFailureReason,
   phpSessionPending,
   requestPhpUnlock,
@@ -317,7 +314,26 @@ function withViewer(path: string): string {
 
 async function catalog(path: string, pinnedBackend?: string): Promise<CatalogResponse> {
   await ensureViewerToken();
-  const { body, backend, invalidate } = await visitor.requestJson(withViewer(path), undefined, pinnedBackend);
+  const isFirstCatalogPage = /^\/api\/videos(?:\?|$)/.test(path);
+  let response = await visitor.requestJson(withViewer(path), undefined, pinnedBackend);
+  // A server can answer 200 with the wrong shape, or an empty first page while
+  // another server holds the same catalogue. All servers are meant to be equal,
+  // so an unpinned first read asks another healthy host instead of presenting a
+  // broken or falsely empty home page. Cursor pages and searches stay pinned.
+  for (let attempt = 0; attempt < 2 && pinnedBackend === undefined; attempt += 1) {
+    const fields = response.body?.data;
+    const shapeBroken = !Array.isArray(fields?.videos);
+    const emptyFirstPage = isFirstCatalogPage && Array.isArray(fields?.videos)
+      && fields.videos.length === 0 && (fields.nextCursor === null || fields.nextCursor === undefined);
+    if (!shapeBroken && !emptyFirstPage) break;
+    recordDiagnostic(shapeBroken ? "shape" : "empty", { path });
+    // The server answered but cannot serve this catalogue; keep it out of the
+    // retry's selection and ask discovery for a different healthy host.
+    visitor.rejectBackend(response.backend);
+    response.invalidate();
+    response = await visitor.requestJson(withViewer(path), undefined, pinnedBackend);
+  }
+  const { body, backend, invalidate } = response;
   if (!Array.isArray(body?.data?.videos)) {
     // The server answered, but not in the shape this client reads. That is a
     // different problem from a check page, so it is reported as one.
@@ -338,6 +354,10 @@ async function catalog(path: string, pinnedBackend?: string): Promise<CatalogRes
 // happens first and the server is chosen afterwards.
 const discover = () => visitor.selectBackend();
 export const primeBackendSelection = () => startEntry().then(discover);
+// A bearer token may only go to a backend the load balancer actually named for
+// this page load. No server URL is baked into the build, so the balancer's list
+// can change without a rebuild.
+export const isTrustedBackend = (origin: string) => visitor.isKnownBackend(origin);
 // The visitor pressed "Retry Connection": give the PHP unlock its budget back.
 export const retryPhpSession = resetPhpSession;
 // True when the visitor is on a PHP host that already spent its unlock budget
@@ -598,12 +618,20 @@ export function startEntry(): Promise<void> {
   entry = (async () => {
     try {
       const payload = await visitPayload();
-      const identity = await registerEntry({ payload });
-      // No identity host configured (an offline build or a test): the row still
-      // travels through this page load's server, exactly as it used to.
-      if (identity.skipped) {
-        await discover().catch(() => {});
-        await visitor.requestJson("/api/visit", { method: "POST", body: payload });
+      // The load balancer's `php` flag decides the transport, so its answer is
+      // asked for first: an ordinary API host gets the visitor row straight away
+      // (no cookie, no check page, no redirect at all), and only a PHP host is
+      // asked for its cookie through the identity step.
+      const target = await visitor.selectTarget().catch(() => null);
+      const writeRow = () => visitor.requestJson("/api/visit", { method: "POST", body: payload }).catch(() => {});
+      if (target?.php) {
+        const identity = await registerEntry({ payload });
+        // An identity step that could neither register nor hand the browser to
+        // its check page (no host configured, an answer this app cannot read)
+        // still leaves the one row to this page load's own server.
+        if (!identity.ok && !(identity as { unlocking?: boolean }).unlocking) await writeRow();
+      } else {
+        await writeRow();
       }
     } catch { /* The identity step never blocks the catalogue. */ }
     await discover().catch(() => {});

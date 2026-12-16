@@ -408,7 +408,7 @@ test("native playback buffers, seeks and keeps the selected backend URL stable",
     await media.waitFor();
     assert.equal(await media.getAttribute("src"), `${backend}/api/videos/sample-1/stream`);
     assert.equal(await media.getAttribute("poster"), `${backend}/api/videos/sample-1/thumbnail`);
-    assert.equal(await media.getAttribute("crossorigin"), "anonymous");
+    assert.equal(await media.getAttribute("crossorigin"), null, "plain media requests avoid a CORS preflight");
     assert.equal(await media.getAttribute("preload"), "auto");
     assert.notEqual(await media.getAttribute("playsinline"), null);
     assert.equal(response.status(), 206);

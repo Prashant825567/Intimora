@@ -54,7 +54,7 @@ test("a PHP target is remembered for the whole tab, media included", () => {
   setActiveTarget({ backend: php, php: true });
   assert.deepEqual(activeTarget(), { backend: php, php: true });
   assert.equal(mediaCrossOrigin(`${php}/api/videos/local-1/thumbnail`), undefined, "the cookie needs a plain request");
-  assert.equal(mediaCrossOrigin("https://api-intimora.vercel.app/x.jpg"), "anonymous");
+  assert.equal(mediaCrossOrigin("https://api-intimora.vercel.app/x.jpg"), undefined, "ordinary media stays a plain request too");
 });
 
 test("the unlock leaves for the host's own page exactly once per page load", () => {
@@ -112,7 +112,7 @@ test("an ordinary backend never unlocks and never carries PHP media rules", () =
   assert.equal(requestPhpUnlock(trip.options), false);
   assert.equal(trip.navigations.length, 0);
   assert.equal(phpSessionPending({ storage }), false);
-  assert.equal(mediaCrossOrigin(`${php}/x.jpg`), "anonymous");
+  assert.equal(mediaCrossOrigin(`${php}/x.jpg`), undefined);
 });
 
 test("retrying gives the budget back instead of leaving the page dead", () => {

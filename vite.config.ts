@@ -53,17 +53,20 @@ export default defineConfig(({ mode }) => {
   // Offline builds (and tests) must never contact the ad network at build time.
   const adProbeOffline = env.INTIMORA_AD_PROBE_OFFLINE === "1";
   if (vastTag === null) throw new Error("Invalid VAST tag: use an https HilltopAds tag URL, or leave src/config/vast.ts empty.");
-  // Firebase tokens go only to explicitly trusted backend origins, never to an
-  // arbitrary host that a compromised discovery response might return.
-  const authBackends = (env.INTIMORA_PUBLIC_AUTH_BACKENDS || "https://api-intimora.vercel.app,https://intimora-api1.vercel.app")
-    .split(",").map((value) => value.trim()).map((value) => {
+  // Firebase tokens go only to the backend the load balancer names for this
+  // visitor, never to an arbitrary host a compromised discovery response might
+  // return. No server URL is baked in here: the balancer's list changes, and the
+  // client already trusts its runtime answer. This optional list is only for an
+  // extra origin (for example an old host kept during a move).
+  const authBackends = (env.INTIMORA_PUBLIC_AUTH_BACKENDS || "")
+    .split(",").map((value) => value.trim()).filter(Boolean).map((value) => {
       const validated = publicHttpsUrl(value);
       if (!validated) throw new Error("Invalid trusted auth backend configuration.");
       const url = new URL(validated);
       if (url.pathname !== "/" || url.port) throw new Error("Invalid trusted auth backend configuration.");
       return url.origin;
     });
-  if (!authBackends.length || new Set(authBackends).size !== authBackends.length) throw new Error("Invalid trusted auth backend configuration.");
+  if (new Set(authBackends).size !== authBackends.length) throw new Error("Invalid trusted auth backend configuration.");
   // Google Search Console verifies the site with a meta tag. The token is public
   // and is read from the environment so it never has to be committed; an empty
   // value simply leaves the tag out.

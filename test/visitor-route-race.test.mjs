@@ -31,7 +31,7 @@ test("a delayed failure from an old backend cannot clear a refreshed selection",
   slow.resolve();
   await assert.rejects(oldRequest, { message: "Content is temporarily unavailable" });
   assert.equal((await visitor.requestJson("/api/videos")).backend, backendB);
-  assert.equal(discoveries, 2);
+  assert.equal(discoveries, 5, "the failed read found a fresh selection; the stale failure did not add another");
 });
 
 test("a failing pinned request never erases a newer backend selection", async () => {
@@ -59,10 +59,10 @@ test("a failing pinned request never erases a newer backend selection", async ()
   slow.resolve();
   await assert.rejects(oldPage, { message: "Content is temporarily unavailable" });
   assert.equal((await visitor.requestJson("/api/search?q=next")).backend, backendB);
-  assert.equal(discoveries, 2);
+  assert.equal(discoveries, 8, "the failed read asked again; the old pinned failure did not");
 });
 
-test("concurrent discovery failures are deduplicated and the next request may retry", async () => {
+test("concurrent discovery attempts share one retry sequence and then reuse its server", async () => {
   let discoveries = 0;
   const blocked = deferred();
   const started = deferred();
@@ -79,8 +79,8 @@ test("concurrent discovery failures are deduplicated and the next request may re
   await started.promise;
   blocked.resolve();
   const results = await first;
-  assert.equal(discoveries, 1);
-  assert.ok(results.every((result) => result.status === "rejected" && result.reason.message === "Content is temporarily unavailable"));
+  assert.equal(discoveries, 2, "both requests shared one bootstrap, which retried the bad answer");
+  assert.ok(results.every((result) => result.status === "fulfilled" && result.value.backend === backendA));
   assert.equal((await visitor.requestJson("/api/videos")).backend, backendA);
-  assert.equal(discoveries, 2);
+  assert.equal(discoveries, 2, "the recovered selection is reused");
 });

@@ -208,7 +208,7 @@ test("the load balancer decides the transport: a PHP host is called directly wit
   assert.equal(calls[1].init.credentials, "include", "the session cookie must be allowed to travel");
 });
 
-test("an ordinary backend is untouched: no cookies, no unlock, no extra hop", async () => {
+test("an ordinary backend keeps its cookie-free shape while a failed read is retried once", async () => {
   const calls = [];
   const unlocks = [];
   const plain = "https://api-intimora.vercel.app";
@@ -226,7 +226,9 @@ test("an ordinary backend is untouched: no cookies, no unlock, no extra hop", as
   await assert.rejects(visitor.requestJson("/api/videos?limit=5"), { message: "Content is temporarily unavailable" });
   assert.equal(calls[1].init.credentials, "omit", "an ordinary API stays credential-free");
   assert.equal(unlocks.length, 0, "no redirect for a backend that has no browser check");
-  assert.equal(calls.length, 2, "and no second call to anywhere else");
+  assert.equal(calls.length, 6, "the failed host is cooled down through fresh discovery attempts, then retried");
+  assert.ok(calls.slice(2, 5).every((call) => call.url === discoveryUrl), "the retry asks for a healthy server");
+  assert.equal(calls[5].init.credentials, "omit", "the retry is credential-free too");
 });
 
 test("a discovery answer without the flag is treated as an ordinary backend", async () => {
@@ -294,15 +296,15 @@ test("an ordinary backend never claims the PHP session", async () => {
   assert.deepEqual(confirmed, []);
 });
 
-test("media from the PHP host drops the CORS attribute so the cookie still goes", () => {
+test("media never asks for CORS, so the PHP cookie and direct CDN links both work", () => {
   setPhpMediaOrigin(php);
   assert.equal(mediaCrossOrigin(`${php}/api/videos/local-1/thumbnail`), undefined);
-  assert.equal(mediaCrossOrigin("https://api-intimora.vercel.app/api/videos/local-1/thumbnail"), "anonymous");
-  assert.equal(mediaCrossOrigin(undefined), "anonymous");
-  assert.equal(mediaCrossOrigin("not a url"), "anonymous");
-  // A later discovery says the backend is ordinary: the attribute comes back.
+  assert.equal(mediaCrossOrigin("https://api-intimora.vercel.app/api/videos/local-1/thumbnail"), undefined);
+  assert.equal(mediaCrossOrigin(undefined), undefined);
+  assert.equal(mediaCrossOrigin("not a url"), undefined);
+  // A later discovery says the backend is ordinary: media is still a plain load.
   setPhpMediaOrigin(null);
-  assert.equal(mediaCrossOrigin(`${php}/api/videos/local-1/thumbnail`), "anonymous");
+  assert.equal(mediaCrossOrigin(`${php}/api/videos/local-1/thumbnail`), undefined);
 });
 
 test("the PHP origin is no longer hardcoded", () => {
@@ -332,6 +334,35 @@ test("a refused answer reaches the unlock once, and the callback is told it was 
   assert.deepEqual({ ...unlocks[0], path: undefined }, { path: undefined, challenge: false, cors: true },
     "the unlock is told this was a refusal, not the host's check page");
   assert.ok(calls.some((call) => call.mode === "no-cors"), "the probe is what told the two failures apart");
+});
+
+test("a PHP host that stops answering is swapped through discovery, not left on a CORS dead end", async () => {
+  const healthy = "https://api-intimora.vercel.app";
+  let discoveries = 0;
+  const calls = [];
+  const unlocks = [];
+  const visitor = createVisitorRequest({
+    discoveryUrl,
+    fetcher: async (url, init) => {
+      calls.push(url);
+      if (url === discoveryUrl) {
+        discoveries += 1;
+        return Response.json({ ok: true, data: discoveries === 1 ? { server: php, php: true } : { server: healthy, php: false } });
+      }
+      if (url === `${php}/api/videos?limit=5`) {
+        // The host closed the connection / answered without CORS headers.
+        if (init?.mode === "no-cors") return new Response(null, { status: 200 });
+        throw new TypeError("Failed to fetch");
+      }
+      return Response.json({ ok: true, data: { videos: [] } });
+    },
+    requestUnlock: (context) => { unlocks.push(context); return false; },
+    storage: null,
+  });
+  const result = await visitor.requestJson("/api/videos?limit=5");
+  assert.equal(result.backend, healthy, "the visitor is served by whichever host the balancer names next");
+  assert.equal(unlocks.length, 1, "the proven session is asked about the failure, but not navigated for it");
+  assert.ok(calls.filter((url) => url === discoveryUrl).length >= 2, "the next server comes from the balancer");
 });
 
 test("a request that never arrived still gets the host's own unlock page", async () => {

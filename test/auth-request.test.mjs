@@ -151,7 +151,7 @@ test("a PHP backend gets the preflight-free shape, an ordinary one keeps the bea
     selectBackend: async () => phpBackend,
     allowedBackends,
     resolveTarget: async (pinned) => ({ backend: pinned ?? phpBackend, php: true }),
-    trustedPhpBackend: () => phpBackend,
+    isTrustedBackend: (origin) => origin === phpBackend,
     fetcher: async (url, init) => {
       calls.push({ url, ...init });
       return Response.json({ ok: true, data: { user: "me" } });
@@ -184,21 +184,35 @@ test("a PHP backend gets the preflight-free shape, an ordinary one keeps the bea
   assert.equal(plainCall[0].credentials, "omit");
 });
 
-test("a runtime PHP host is trusted, but an arbitrary one is not", async () => {
+test("the host the load balancer names is trusted, but an arbitrary one is not", async () => {
   const runtime = "https://intimora-api9.site.je";
   let trusted = runtime;
   let calls = 0;
   const request = createAuthenticatedRequest({
     selectBackend: async () => runtime,
-    allowedBackends,
+    allowedBackends: [],
     resolveTarget: async () => ({ backend: runtime, php: true }),
-    trustedPhpBackend: () => trusted,
+    isTrustedBackend: (origin) => origin === trusted,
     fetcher: async () => { calls += 1; return Response.json({ ok: true, data: {} }); },
   });
   await request("/api/auth/me", { token });
-  assert.equal(calls, 1, "the host the load balancer named is trusted");
+  assert.equal(calls, 1, "the host the load balancer named is trusted, with no build-time list");
 
   trusted = "https://intimora-api8.site.je";
   await assert.rejects(request("/api/auth/me", { token }), generic);
   assert.equal(calls, 1, "a token never reaches an origin nobody vouched for");
+});
+
+test("an ordinary runtime backend from the balancer is trusted too, so a changing server list needs no rebuild", async () => {
+  const rotating = "https://intimora-api7.onrender.com";
+  let calls = 0;
+  const request = createAuthenticatedRequest({
+    selectBackend: async () => rotating,
+    allowedBackends: [],
+    resolveTarget: async () => ({ backend: rotating, php: false }),
+    isTrustedBackend: (origin) => origin === rotating,
+    fetcher: async () => { calls += 1; return Response.json({ ok: true, data: {} }); },
+  });
+  await request("/api/auth/me", { token });
+  assert.equal(calls, 1);
 });

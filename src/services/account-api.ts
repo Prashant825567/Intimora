@@ -1,20 +1,21 @@
 import type { FirebaseUser } from "./firebase";
-import { primeBackendSelection, resolveBackendTarget } from "./api";
+import { isTrustedBackend, primeBackendSelection, resolveBackendTarget } from "./api";
 import { AccountRequestError, createAuthenticatedRequest } from "./auth-request.mjs";
 import { ANIME_ID_PREFIX } from "./anime-api.mjs";
 import { readLikeCount } from "./like-counts.mjs";
 import { parsePremiumEntry, parsePremiumPeriods, parsePremiumStatus, redeemErrorCode } from "./premium.mjs";
 import { setViewerToken } from "./premium-viewer.mjs";
 import { PHP_ORIGIN_OVERRIDE } from "../config/php-backend.mjs";
-import { activeTarget, requestPhpUnlock } from "./php-session.mjs";
+import { requestPhpUnlock } from "./php-session.mjs";
 
 const request = createAuthenticatedRequest({
   selectBackend: primeBackendSelection,
-  // A token is only ever sent to a trusted origin. The build-time allowlist covers
-  // the known backends; the host the load balancer names is trusted as well when
-  // it flags it as a PHP host (it cannot be known at build time).
+  // A token is only ever sent to a trusted origin. Trust comes from the server the
+  // load balancer names for this visitor, because its server list changes and a
+  // build-time copy would go stale; any extra origin in the build list is allowed
+  // as well.
   allowedBackends: [...new Set([...__INTIMORA_AUTH_BACKENDS__, PHP_ORIGIN_OVERRIDE].filter(Boolean))],
-  trustedPhpBackend: () => activeTarget().backend,
+  isTrustedBackend,
   resolveTarget: resolveBackendTarget,
   // The host's browser check answers with HTML instead of JSON until its session
   // cookie exists; that is the one case worth the one-time unlock navigation.

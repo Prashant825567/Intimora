@@ -67,6 +67,20 @@ export function phpSessionPending({ storage, now, freshMs = UNLOCK_FRESH_MS } = 
   });
 }
 
+// One navigation per page load. The identity host's check page and the catalogue
+// host's check page are two paths into the same trip, and a second
+// `location.assign` only cuts the first one short — so whichever path asks first
+// owns the navigation and the other one waits for the page that comes back.
+export function isUnlockNavigationPending() {
+  return leaving;
+}
+
+export function claimUnlockNavigation() {
+  if (leaving) return false;
+  leaving = true;
+  return true;
+}
+
 // Returns true when the browser was sent to the host's own unlock page. Only a
 // PHP backend ever gets here, and the attempt budget is bounded, so the redirect
 // can never loop.

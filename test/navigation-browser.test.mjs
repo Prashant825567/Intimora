@@ -86,22 +86,18 @@ test("browse, search, and watch URLs work on direct entry, reload, and browser h
     assert.equal(await page.getByRole("button", { name: /I AM 18/i }).count(), 0, "a deep link never asks for the age again");
     await page.getByRole("heading", { name: "Trending Now" }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/trending");
-    const nav = page.locator(".site-nav__tabs");
-    for (const [label, href] of [["Home", "/"], ["Trending", "/trending"], ["New", "/new"], ["Exclusive", "/exclusive"], ["Categories", "/categories"]]) {
-      assert.equal(await nav.getByRole("link", { name: label, exact: true }).getAttribute("href"), href);
-    }
-    assert.equal(await nav.getByRole("link", { name: "Trending", exact: true }).getAttribute("aria-current"), "page");
+    assert.equal(await page.locator(".site-nav__tabs").count(), 0, "the top browse strip is gone");
     assert.equal((await page.reload()).status(), 200);
     await page.getByRole("heading", { name: "Trending Now" }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/trending");
 
-    await nav.getByRole("link", { name: "New", exact: true }).click();
+    assert.equal((await page.goto(`${base}/new`)).status(), 200);
     await page.getByRole("heading", { name: "New Releases" }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/new");
-    await nav.getByRole("link", { name: "Exclusive", exact: true }).click();
+    assert.equal((await page.goto(`${base}/exclusive`)).status(), 200);
     await page.getByRole("heading", { name: "Exclusive", exact: true }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/exclusive");
-    await nav.getByRole("link", { name: "Categories", exact: true }).click();
+    assert.equal((await page.goto(`${base}/categories`)).status(), 200);
     await page.getByRole("heading", { name: "Coming Soon" }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/categories");
     await page.goBack();
@@ -124,7 +120,7 @@ test("browse, search, and watch URLs work on direct entry, reload, and browser h
     assert.equal(await directSearch.getByRole("textbox", { name: "Search videos" }).inputValue(), "fresh & direct");
     await directSearch.close();
 
-    await nav.getByRole("link", { name: "Trending", exact: true }).click();
+    assert.equal((await page.goto(`${base}/trending`)).status(), 200);
     await page.getByRole("heading", { name: "Trending Now" }).waitFor();
     const search = page.getByRole("textbox", { name: "Search videos" });
     await search.fill("cats & dogs");

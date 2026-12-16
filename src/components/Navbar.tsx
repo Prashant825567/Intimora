@@ -1,45 +1,18 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Search, X, Menu, Bell, User, ChevronDown } from "lucide-react";
-import type { BrowseView } from "../types/navigation";
-import { BROWSE_PATHS } from "../services/page-routes.mjs";
+import React, { useState } from "react";
+import { Search, X, Menu, Bell, User } from "lucide-react";
 
 interface NavbarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onSearchSubmit: (q: string) => void;
-  activeView: BrowseView | null;
-  onNavigate: (view: BrowseView) => void;
   accountLabel: string;
   accountInitial?: string;
   onAccountClick: () => void;
 }
 
-const Navbar: React.FC<NavbarProps> = ({ searchQuery, onSearchChange, onSearchSubmit, activeView, onNavigate, accountLabel, accountInitial, onAccountClick }) => {
+const Navbar: React.FC<NavbarProps> = ({ searchQuery, onSearchChange, onSearchSubmit, accountLabel, accountInitial, onAccountClick }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const tabsRef = useRef<HTMLDivElement>(null);
-
-  const categories: BrowseView[] = ["Home", "Trending", "New", "Exclusive", "Categories"];
-  const navigate = (view: BrowseView) => {
-    onNavigate(view);
-    setMobileMenuOpen(false);
-  };
-  const follow = (event: React.MouseEvent<HTMLAnchorElement>, view: BrowseView) => {
-    // Keep links usable with a middle click, modifiers, or "open in new tab".
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    navigate(view);
-  };
-
-  // The tab strip is scrollable on a phone, so the active tab is centred after
-  // every navigation instead of being left off the right edge.
-  useEffect(() => {
-    const strip = tabsRef.current;
-    const active = strip?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!strip || !active) return;
-    const left = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
-    strip.scrollTo({ left: Math.max(0, left), behavior: "auto" });
-  }, [activeView]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,28 +101,6 @@ const Navbar: React.FC<NavbarProps> = ({ searchQuery, onSearchChange, onSearchSu
               <Menu className="w-5 h-5" />
             </button>
           </div>
-        </div>
-
-        {/* Category bar: on every screen size, including phones */}
-        <div ref={tabsRef} className="site-nav__tabs flex items-center gap-1 pb-2 overflow-x-auto" role="navigation" aria-label="Browse">
-          {categories.map((cat) => (
-            <a
-              key={cat}
-              href={BROWSE_PATHS[cat]}
-              onClick={(event) => follow(event, cat)}
-              aria-current={activeView === cat ? "page" : undefined}
-              className="px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider whitespace-nowrap transition-all hover:text-yellow-400"
-              style={{ color: activeView === cat ? "#c9a84c" : "#666" }}
-            >
-              {cat === "Categories" ? (
-                <span className="flex items-center gap-1">
-                  {cat} <ChevronDown className="w-3 h-3" />
-                </span>
-              ) : (
-                cat
-              )}
-            </a>
-          ))}
         </div>
 
         {/* Mobile menu */}

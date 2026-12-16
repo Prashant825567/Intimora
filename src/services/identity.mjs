@@ -17,6 +17,7 @@ import {
 } from "../config/php-backend.mjs";
 import { clearUnlockAttempt, requestUnlockNavigation } from "./unlock.mjs";
 import { publicHttpsUrl } from "./public-url.mjs";
+import { claimUnlockNavigation, isUnlockNavigationPending } from "./php-session.mjs";
 
 const TIMEOUT_MS = 8_000;
 
@@ -36,6 +37,9 @@ async function answeredAtAll(fetcher, origin) {
 }
 
 function unlock(origin, options, challenge) {
+  // The catalogue host may already be taking this page load through its own
+  // check page; a second navigation would only cut that trip short.
+  if (isUnlockNavigationPending()) return { ok: false, challenge, unlocking: false };
   const requested = requestUnlockNavigation({
     phpOrigin: origin,
     href: options.href,
@@ -52,6 +56,7 @@ function unlock(origin, options, challenge) {
     setTimeoutImpl: options.setTimeoutImpl,
     document: options.document,
   });
+  if (requested) claimUnlockNavigation();
   return { ok: false, challenge, unlocking: requested };
 }
 

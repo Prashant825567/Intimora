@@ -79,6 +79,15 @@ async function makePage(browser, base, scenario, mobile = false) {
 
 const titleList = async (page) => page.locator("main .video-card__title").allTextContents();
 
+// The top browse strip was removed, so tests change routes the same way the app's
+// own in-page navigation does: a history entry plus one popstate event.
+async function visit(page, path) {
+  await page.evaluate((to) => {
+    window.history.pushState(null, "", to);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+}
+
 // Home renders the catalogue as soon as the first page arrives, while the rest
 // of the pages are still being collected for ranking. Wait for that collection
 // instead of for a heading that no longer marks its end.
@@ -109,33 +118,33 @@ test("browser feeds use the full paginated catalog and Categories shows only Com
     await page.getByRole("heading", { name: "All Videos" }).waitFor();
     await until(() => calls.filter((call) => call.path === "/api/videos").length === 3);
     assert.deepEqual(calls.filter((call) => call.path === "/api/videos").map((call) => [call.cursor, call.limit]), [[null, "50"], ["next-1", "50"], ["next-2", "50"]]);
-    const nav = page.locator(".site-nav__tabs");
+    assert.equal(await page.locator(".site-nav__tabs").count(), 0, "the top browse strip is gone");
 
-    await nav.getByRole("link", { name: "Trending", exact: true }).click();
+    await visit(page, "/trending");
     await page.getByRole("heading", { name: "Trending Now" }).waitFor();
     assert.deepEqual(await titleList(page), ["Older most viewed", "Yesterday", "Today late", "Regular video", "Today early", "Unknown date"]);
 
-    await nav.getByRole("link", { name: "New", exact: true }).click();
+    await visit(page, "/new");
     await page.getByRole("heading", { name: "New Releases" }).waitFor();
     assert.deepEqual(await titleList(page), ["Today late", "Today early"]);
 
-    await nav.getByRole("link", { name: "Exclusive", exact: true }).click();
+    await visit(page, "/exclusive");
     await page.getByRole("heading", { name: "Exclusive" }).waitFor();
     assert.deepEqual(await titleList(page), ["Today late", "Yesterday", "Older most viewed", "Unknown date"]);
 
-    await nav.getByRole("link", { name: "Categories", exact: true }).click();
+    await visit(page, "/categories");
     await page.getByRole("heading", { name: "Coming Soon" }).waitFor();
     assert.equal(await page.locator("main .video-card, main .hero-banner").count(), 0);
     await page.getByRole("button", { name: "Back to Home" }).click();
     // Back home: the hero is a poster on a phone and a poster-plus-copy block on a
     // desktop, so wait for the banner itself.
     await page.locator(".hero-banner__image").first().waitFor();
-    await nav.getByRole("link", { name: "New", exact: true }).click();
+    await visit(page, "/new");
     await page.getByRole("heading", { name: "New Releases" }).waitFor();
     assert.deepEqual(await titleList(page), ["Today late", "Today early"]);
 
     await page.evaluate(() => { window.catalogTestNow += 61_000; });
-    await nav.getByRole("link", { name: "Trending", exact: true }).click();
+    await visit(page, "/trending");
     await page.locator("main .video-card__title").filter({ hasText: "Older most viewed" }).waitFor();
     assert.equal(calls.filter((call) => call.path === "/api/videos").length, 6, "revisiting a feed refreshes catalog data after a minute");
 
@@ -148,7 +157,7 @@ test("browser feeds use the full paginated catalog and Categories shows only Com
     await search.fill("slow query");
     await search.press("Enter");
     await searchStarted;
-    await nav.getByRole("link", { name: "Categories", exact: true }).click();
+    await visit(page, "/categories");
     const delayedResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/search");
     releaseSearch();
     await delayedResponse;
@@ -172,28 +181,25 @@ test("browser feeds use the full paginated catalog and Categories shows only Com
     assert.deepEqual(await liveShape.page.locator('section[aria-label="All Videos"] .video-card__title').allTextContents(),
       ["Latest exclusive one", "Latest exclusive two", "Regular upload one", "Regular upload two"]);
     assert.equal(await liveShape.page.locator(".hero-banner__title").textContent(), "Latest exclusive one");
-    const liveNav = liveShape.page.locator(".site-nav__tabs");
-    await liveNav.getByRole("link", { name: "Exclusive", exact: true }).click();
+    await visit(liveShape.page, "/exclusive");
     await liveShape.page.getByRole("heading", { name: "Exclusive", exact: true }).waitFor();
     assert.deepEqual(await titleList(liveShape.page), ["Latest exclusive one", "Latest exclusive two"]);
-    await liveNav.getByRole("link", { name: "New", exact: true }).click();
+    await visit(liveShape.page, "/new");
     await liveShape.page.getByRole("heading", { name: "New Releases" }).waitFor();
     assert.deepEqual(await titleList(liveShape.page), ["Latest exclusive one", "Latest exclusive two"]);
     await liveShape.context.close();
 
     const yesterdayScenario = { pages: { first: { videos: [yesterday, yesterdayTwo, older], nextCursor: null } } };
     const mobile = await makePage(browser, base, yesterdayScenario, true);
-    // The browse tabs are always on screen on a phone; nothing needs the menu.
-    const mobileTabs = mobile.page.locator(".site-nav__tabs");
-    assert.equal(await mobileTabs.isVisible(), true, "the browse tabs are visible on a phone");
-    await mobileTabs.getByRole("link", { name: "New", exact: true }).click();
+    assert.equal(await mobile.page.locator(".site-nav__tabs").count(), 0, "no browse strip on a phone either");
+    await visit(mobile.page, "/new");
     await mobile.page.getByRole("heading", { name: "New Releases" }).waitFor();
     assert.deepEqual(await titleList(mobile.page), ["Yesterday", "Yesterday early"]);
-    await mobileTabs.getByRole("link", { name: "Categories", exact: true }).click();
+    await visit(mobile.page, "/categories");
     await mobile.page.getByRole("heading", { name: "Coming Soon" }).waitFor();
     assert.equal(await mobile.page.locator("main .video-card, main .hero-banner").count(), 0);
     // Home shows the catalogue only: no Trending / New / Exclusive rows.
-    await mobileTabs.getByRole("link", { name: "Home", exact: true }).click();
+    await visit(mobile.page, "/");
     await mobile.page.getByRole("heading", { name: "All Videos" }).waitFor();
     assert.equal(await mobile.page.getByRole("heading", { name: "Trending Now" }).count(), 0, "Home has no Trending row");
     assert.equal(await mobile.page.getByRole("heading", { name: "New Releases" }).count(), 0, "Home has no New row");
@@ -201,7 +207,7 @@ test("browser feeds use the full paginated catalog and Categories shows only Com
     await mobile.context.close();
 
     const none = await makePage(browser, base, { pages: { first: { videos: [older, unknown], nextCursor: null } } });
-    await none.page.locator(".site-nav__tabs").getByRole("link", { name: "New", exact: true }).click();
+    await visit(none.page, "/new");
     await none.page.getByText("No videos were uploaded today or yesterday.").waitFor();
     assert.equal(await none.page.locator("main .video-card").count(), 0);
     await none.context.close();
@@ -218,7 +224,7 @@ test("browser feeds use the full paginated catalog and Categories shows only Com
     assert.equal(await allSection.locator(".video-card").count(), 12, "the full catalog is not rendered all at once");
     await allSection.locator('[aria-live="polite"]').scrollIntoViewIfNeeded();
     await paged.page.waitForFunction(() => document.querySelectorAll('section[aria-label="All Videos"] .video-card').length === 16);
-    await paged.page.locator(".site-nav__tabs").getByRole("link", { name: "Trending", exact: true }).click();
+    await visit(paged.page, "/trending");
     await paged.page.getByRole("heading", { name: "Trending Now" }).waitFor();
     assert.ok(await paged.page.locator("main .video-card").count() >= 12);
     await paged.page.locator('main [aria-live="polite"]').scrollIntoViewIfNeeded();
@@ -228,7 +234,7 @@ test("browser feeds use the full paginated catalog and Categories shows only Com
     const failureScenario = { ...scenario, waitForSearch: null, failCursor: "next-1" };
     const failure = await makePage(browser, base, failureScenario);
     await failure.page.getByRole("alert").waitFor();
-    await failure.page.locator(".site-nav__tabs").getByRole("link", { name: "Trending", exact: true }).click();
+    await visit(failure.page, "/trending");
     assert.equal(await failure.page.locator("main .video-card").count(), 0, "incomplete results are not presented as a full ranking");
     assert.doesNotMatch(await failure.page.locator("body").innerText(), /secret-marker|catalog-backend\.example/i);
     failureScenario.failCursor = null;

@@ -12,7 +12,7 @@ export function createAuthenticatedRequest(options: {
   fetcher?: typeof fetch;
   requestUnlock?: (context: { path: string }) => void;
   resolveTarget?: (pinnedBackend?: string) => Promise<{ backend: string; php: boolean }>;
-  trustedPhpBackend?: () => string | null;
+  isTrustedBackend?: (origin: string) => boolean;
 }): (path: string, options: {
   method?: "GET" | "POST";
   token: string;

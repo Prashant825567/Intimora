@@ -133,7 +133,7 @@ test("an account call reports its own failure and follows the host's redirect", 
     selectBackend: async () => php,
     allowedBackends: [],
     resolveTarget: async () => ({ backend: php, php: true }),
-    trustedPhpBackend: () => php,
+    isTrustedBackend: (origin) => origin === php,
     fetcher: async (url, init) => {
       calls.push({ url, ...init });
       throw new TypeError("Failed to fetch");

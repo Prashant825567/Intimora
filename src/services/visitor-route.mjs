@@ -2,6 +2,17 @@ import { publicBackendBase, publicHttpsUrl } from "./public-url.mjs";
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const UNAVAILABLE = "Content is temporarily unavailable";
+// Discovery can name an unusable host (for example an http origin on an https
+// page). Asking once more usually names a different healthy host, so one bad
+// answer does not leave the visitor without a catalogue.
+const DISCOVERY_TRIES = 3;
+// Discovery is a small public endpoint; it must not hold the first paint for
+// three full request budgets when it is slow.
+const DISCOVERY_TIMEOUT_MS = 6_000;
+// A server that just failed stays out of this tab's selection for a short while.
+// The page load is the lifetime of this map, and a successful answer clears the
+// entry immediately, so a transient blip cannot blacklist a healthy host forever.
+const SERVER_COOLDOWN_MS = 2 * 60_000;
 const ROUTE = /^\/api\/(?:search|likes\/counts|visit|videos(?:\/[A-Za-z0-9_-]{1,128}(?:\/share)?)?)$/;
 const VIDEO_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_LIKE_COUNTS_BYTES = 32_768;
@@ -104,6 +115,14 @@ export function createVisitorRequest(options = {}) {
   // The backend that has already refused this tab's bearer token, so it is not
   // offered again there (see `requestJson`).
   let tokenRejectedFor;
+  // Backends that failed a public read recently, with the time their cooldown
+  // ends. This is per page load and holds no host names in storage.
+  const coolingDown = new Map();
+  // Every backend this page load has actually been given by the load balancer
+  // (or pinned from a video it served). Account requests may send a bearer token
+  // only to one of these, so the balancer's changing server list needs no list
+  // baked into the build.
+  const knownBackends = new Set();
 
   function clear() {
     generation += 1;
@@ -116,7 +135,33 @@ export function createVisitorRequest(options = {}) {
 
   function save(backend, php = false) {
     cached = { backend, php: php === true };
+    knownBackends.add(backend);
     generation += 1;
+  }
+
+  function isKnownBackend(origin) {
+    const backend = publicBackendBase(origin);
+    return Boolean(backend) && knownBackends.has(backend);
+  }
+
+  function isCoolingDown(backend, now = Date.now()) {
+    const until = coolingDown.get(backend);
+    if (!until) return false;
+    if (until <= now) {
+      coolingDown.delete(backend);
+      return false;
+    }
+    return true;
+  }
+
+  function rejectBackend(backend) {
+    if (typeof backend === "string" && backend) {
+      coolingDown.set(backend, Date.now() + SERVER_COOLDOWN_MS);
+    }
+  }
+
+  function acceptBackend(backend) {
+    if (typeof backend === "string" && backend) coolingDown.delete(backend);
   }
 
   // A CORS refusal and a dead connection look identical to `fetch`: both throw.
@@ -133,12 +178,12 @@ export function createVisitorRequest(options = {}) {
     }
   }
 
-  async function readJson(url, method, { signal, counts = false, php = false, requestBody, headers: extraHeaders } = {}) {
+  async function readJson(url, method, { signal, counts = false, php = false, requestBody, headers: extraHeaders, timeoutMs } = {}) {
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal?.aborted) abort();
     else signal?.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(abort, counts ? 8_000 : REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(abort, timeoutMs ?? (counts ? 8_000 : REQUEST_TIMEOUT_MS));
     try {
       const response = await fetcher(url, {
         method,
@@ -218,6 +263,7 @@ export function createVisitorRequest(options = {}) {
   }
 
   function announce(target) {
+    if (target?.backend) knownBackends.add(target.backend);
     if (onTarget) onTarget(target);
     return target;
   }
@@ -230,23 +276,39 @@ export function createVisitorRequest(options = {}) {
     // A pinned origin skips discovery entirely (and never caches a selection).
     if (backendOverride) return announce({ backend: backendOverride, php: pinnedPhp });
     const selection = current();
-    if (selection) return announce({ backend: selection.backend, php: selection.php === true });
+    if (selection) {
+      if (!isCoolingDown(selection.backend)) return announce({ backend: selection.backend, php: selection.php === true });
+      // A server that just failed is not handed to the next request. A fresh
+      // discovery may name a healthy one; the old answer is only a last resort.
+      clear();
+    }
     if (bootstrap) return announce(await bootstrap);
     if (!discoveryUrl) throw new Error(UNAVAILABLE);
 
     const startedGeneration = generation;
     const request = (async () => {
-      const result = await readJson(discoveryUrl, "GET");
-      const backend = publicBackendBase(result.body?.data?.server);
-      const php = result.body?.data?.php === true;
-      if (result.failed || !backend) throw new Error(UNAVAILABLE);
+      let fallback = null;
+      for (let attempt = 0; attempt < DISCOVERY_TRIES; attempt += 1) {
+        const result = await readJson(discoveryUrl, "GET", { timeoutMs: DISCOVERY_TIMEOUT_MS });
+        const backend = publicBackendBase(result.body?.data?.server);
+        if (result.failed || !backend) continue;
+        const php = result.body?.data?.php === true;
+        // Keep the first valid answer for the case where every answer names a
+        // server that is currently cooling down.
+        if (!fallback) fallback = { backend, php };
+        if (!isCoolingDown(backend)) {
+          fallback = { backend, php };
+          break;
+        }
+      }
+      if (!fallback) throw new Error(UNAVAILABLE);
       if (generation !== startedGeneration) {
         const latest = current();
         if (latest) return { backend: latest.backend, php: latest.php === true };
         throw new Error(UNAVAILABLE);
       }
-      save(backend, php);
-      return { backend, php };
+      save(fallback.backend, fallback.php);
+      return fallback;
     })();
     bootstrap = request;
     try { return announce(await request); }
@@ -266,13 +328,16 @@ export function createVisitorRequest(options = {}) {
     if (!backend) throw new Error(UNAVAILABLE);
     const selection = current();
     const php = pinnedPhp || (selection?.backend === backend && selection.php === true);
+    // A video that came from this host named it, so it is a host the visitor was
+    // already served by: its account actions may carry the token.
+    knownBackends.add(backend);
     // Refresh the visitor's expired selection independently, but do not make an
     // existing video's playback or actions depend on discovery succeeding.
     if (!current()) void selectTarget().catch(() => {});
     return { backend, php };
   }
 
-  async function requestJson(path, init = {}, pinnedBackend) {
+  async function requestJson(path, init = {}, pinnedBackend, retried = false) {
     const method = init.method || "GET";
     const target = await resolveTarget(pinnedBackend);
     const backend = target.backend;
@@ -282,6 +347,10 @@ export function createVisitorRequest(options = {}) {
     if (!url) throw new Error(UNAVAILABLE);
     const requestGeneration = generation;
     const counts = new URL(path, "https://route.invalid").pathname === "/api/likes/counts";
+    // A public catalogue or search read may safely move to another server when
+    // the selected one is down or answers with the wrong shape. A detail read is
+    // not retried on 404 because that ID may simply be gone.
+    const catalogRead = method === "GET" && !counts && /^\/api\/(?:videos|search)(?:\?|$)/.test(path);
     // A caller may pass one header (`Authorization: Bearer <firebase token>`) for a
     // public read the backend answers differently when it knows who is asking. The
     // value is never stored, logged or put anywhere but this request; a password
@@ -315,6 +384,30 @@ export function createVisitorRequest(options = {}) {
       });
     }
     if (result.failed) {
+      const serverFailed = result.network || result.invalidate || (result.refused && catalogRead);
+      // A PHP host's own check page, or a call that never left the browser, is
+      // first offered that host's one-time unlock — but only while it has never
+      // proven a session on this page load. Once it has (or the attempt budget
+      // is spent) the same failure is an ordinary one: that host is not serving
+      // this visitor, so the load balancer is asked for another server instead of
+      // leaving a "CORS headers are missing" dead end on screen. Which server
+      // comes next is always the load balancer's answer, never a URL baked here.
+      let unlocking = false;
+      if (!counts && php && requestUnlock && (result.challenge || result.network)) {
+        unlocking = requestUnlock({ path, challenge: Boolean(result.challenge), cors: Boolean(result.cors) });
+      }
+      if (unlocking) throw new Error(UNAVAILABLE);
+      // Every selectable server is meant to serve the same catalogue. A failed
+      // public read is therefore retried once after a fresh discovery instead of
+      // ending on whichever host happened to be named first. The failed host is
+      // cooled down, so a random discovery answer cannot pick it again at once.
+      if (!retried && pinnedBackend === undefined && generation === requestGeneration
+        && serverFailed) {
+        if (!php || result.invalidate || result.refused) rejectBackend(backend);
+        if (generation === requestGeneration && cached?.backend === backend) clear();
+        return requestJson(path, init, pinnedBackend, true);
+      }
+      if (!counts && serverFailed && (!php || result.invalidate || result.refused)) rejectBackend(backend);
       // A host that refused the call on its own (WAF, rate limit, missing route)
       // is not a broken backend for everyone: the failure names it, and the visitor
       // is not sent through a lock page for it.
@@ -327,20 +420,9 @@ export function createVisitorRequest(options = {}) {
       // Optional count polling must not disrupt catalog routing. A stale
       // response for an older backend must not erase a newer selection either.
       if (!counts && result.invalidate && generation === requestGeneration && cached?.backend === backend) clear();
-      // PHP mode: the host answered with its own HTML check, or the call never
-      // left the browser. Send the visitor through the host's own unlock page
-      // once (no proxy in between); the request stops here because the page is
-      // about to leave.
-      // The host's own check page is one reason to visit it; a request that never
-      // left the browser is another. A refused answer (missing CORS header) is
-      // passed along too, because on a host whose session was never proven a
-      // cookieless request looks exactly like that — `requestUnlock` decides, and
-      // it refuses once a session has been proven.
-      if (!counts && php && requestUnlock && (result.challenge || result.network)) {
-        if (requestUnlock({ path, challenge: Boolean(result.challenge), cors: Boolean(result.cors) })) throw new Error(UNAVAILABLE);
-      }
       throw new Error(UNAVAILABLE);
     }
+    acceptBackend(backend);
     if (php && onPhpSuccess) onPhpSuccess();
     return {
       body: result.body,
@@ -351,5 +433,5 @@ export function createVisitorRequest(options = {}) {
     };
   }
 
-  return { selectBackend, selectTarget, resolveTarget, requestJson };
+  return { selectBackend, selectTarget, resolveTarget, requestJson, rejectBackend, isKnownBackend };
 }

@@ -74,7 +74,8 @@ test("tabs discover independently, deduplicate concurrency, and every page load 
   assert.equal((await long.requestJson("/api/videos")).backend, longFirst.backend);
   assert.equal((await long.requestJson("/api/search?q=one")).backend, longFirst.backend);
   assert.equal(discoveries, 5, "one discovery for the whole page load");
-  // A failed request is what makes the next one ask again.
+  // A failed public read asks discovery again immediately, so a bad server does
+  // not cost the visitor a page load. One healthy retry is enough.
   let discoveriesHere = 0;
   let failNext = false;
   const failed = client({ ...common, storage: null, fetcher: async (url) => {
@@ -85,9 +86,10 @@ test("tabs discover independently, deduplicate concurrency, and every page load 
   assert.equal((await failed.requestJson("/api/videos")).backend, backendB);
   assert.equal(discoveriesHere, 1);
   failNext = true;
-  await assert.rejects(failed.requestJson("/api/videos"));
+  assert.equal((await failed.requestJson("/api/videos")).backend, backendB, "a failed read recovers on a fresh selection");
+  assert.equal(discoveriesHere, 4, "the cooled host is skipped through three fresh discovery attempts");
   assert.equal((await failed.requestJson("/api/videos")).backend, backendB);
-  assert.equal(discoveriesHere, 2, "a failure forces a fresh discovery");
+  assert.equal(discoveriesHere, 4, "the recovered selection is reused");
 });
 
 test("storage denial uses a per-tab memory cache and backend failures remain generic", async () => {
@@ -108,11 +110,49 @@ test("storage denial uses a per-tab memory cache and backend failures remain gen
   assert.equal((await visitor.requestJson("/api/search?q=ok")).backend, backendA);
   assert.equal(discoveries, 1);
   await assert.rejects(visitor.requestJson("/api/search?q=fail"), { message: "Content is temporarily unavailable" });
-  assert.equal((await visitor.requestJson("/api/videos")).backend, backendB);
-  assert.equal(discoveries, 2);
+  // The failed read retried once on B, which also failed, so the next read makes
+  // a fresh selection (A) instead of staying on the dead host.
+  assert.equal((await visitor.requestJson("/api/videos")).backend, backendA);
+  assert.equal(discoveries, 5);
   await assert.rejects(visitor.requestJson("/api/search?q=network"), { message: "Content is temporarily unavailable" });
   await visitor.requestJson("/api/videos");
-  assert.equal(discoveries, 3);
+  assert.equal(discoveries, 11);
+});
+
+test("an unusable discovery answer is retried until a safe host is named", async () => {
+  let discoveries = 0;
+  const fetcher = async (url) => {
+    if (url !== discoveryUrl) return Response.json({ ok: true, data: { videos: [] } });
+    discoveries += 1;
+    return discoveries === 1
+      ? Response.json({ ok: true, data: { server: "http://unsafe.example" } })
+      : Response.json({ ok: true, data: { server: backendA } });
+  };
+  const visitor = client({ fetcher, storage: null });
+  assert.equal((await visitor.requestJson("/api/videos")).backend, backendA);
+  assert.equal(discoveries, 2, "the invalid http host was never used");
+});
+
+test("a server that just failed is skipped when discovery names it again", async () => {
+  let discoveries = 0;
+  const calls = [];
+  const fetcher = async (url) => {
+    if (url === discoveryUrl) {
+      discoveries += 1;
+      // The same bad host twice, then a healthy one.
+      return Response.json({ ok: true, data: { server: discoveries < 3 ? backendA : backendB } });
+    }
+    calls.push(url);
+    if (url.startsWith(backendA)) return Response.json({ ok: false }, { status: 503 });
+    return Response.json({ ok: true, data: { videos: [] } });
+  };
+  const visitor = client({ fetcher, storage: null });
+  assert.equal((await visitor.requestJson("/api/videos")).backend, backendB);
+  assert.equal(discoveries, 3, "the cooled-down host was not reused");
+  assert.ok(calls.some((url) => url.startsWith(backendA)), "the failed host was tried once");
+  assert.ok(calls.some((url) => url.startsWith(backendB)), "the healthy host served the retry");
+  assert.equal((await visitor.requestJson("/api/videos")).backend, backendB);
+  assert.equal(discoveries, 3, "the healthy selection is reused");
 });
 
 test("a slow discovery answer still serves the whole page load", async () => {
@@ -180,7 +220,7 @@ test("invalid or credential-bearing targets, malformed routes, and bad discovery
       return Response.json({ ok: true, data: { server } });
     } });
     await assert.rejects(visitor.requestJson("/api/videos"), { message: "Content is temporarily unavailable" });
-    assert.equal(calls, 1, "an unsafe discovery result must never be contacted");
+    assert.equal(calls, 3, "an unsafe discovery result is asked again but never contacted");
   }
   const urls = [];
   const visitor = client({ storage: null, fetcher: async (url) => {
@@ -449,3 +489,19 @@ test("only a bearer token is forwarded on a detail read, and a stale one is retr
   assert.equal(later.length, 1, "one request, not a refusal and then a retry");
   assert.equal(later[0].init.headers, undefined);
 });
+
+test("only the servers the load balancer named for this page load are known backends", async () => {
+  const fetcher = async (url) => {
+    if (url === discoveryUrl) return Response.json({ ok: true, data: { server: backendA, php: false } });
+    return Response.json({ ok: true, data: { id: "v-1" } });
+  };
+  const route = client({ fetcher, storage: memoryStorage() });
+  assert.equal(route.isKnownBackend(backendA), false, "nothing is known before the first discovery");
+  await route.requestJson("/api/videos");
+  assert.equal(route.isKnownBackend(backendA), true, "the balancer's answer is the trust");
+  assert.equal(route.isKnownBackend(`${backendA}/`), true, "a trailing slash is the same origin");
+  assert.equal(route.isKnownBackend(backendB), false, "a host the balancer never named is not trusted");
+  assert.equal(route.isKnownBackend("https://evil.example"), false);
+  assert.equal(route.isKnownBackend("http://a.example"), false, "http is never a backend");
+});
+
