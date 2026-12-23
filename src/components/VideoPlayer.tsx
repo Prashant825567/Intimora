@@ -15,7 +15,7 @@ import { RECOVERY_DELAY_MS, shouldAutoRecover, playbackFailureMessage } from "..
 
 // A link whose token expired is reported in the app's own words, and only after
 // the silent refresh above has failed too.
-const LINK_EXPIRED = "Is link ki validity khatam ho gayi. Ek baar Try again dabao — naya link aa jayega.";
+const LINK_EXPIRED = "This link has expired. Tap Try again once and a new link will be loaded.";
 // How many times a dead premium/stream link is re-issued on its own before the
 // visitor is asked to press Try again. Enough for a slow network, small enough
 // that a backend returning dead links cannot become a request loop.
@@ -701,9 +701,9 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
             <div className="video-player__gate absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
               <img src={video.thumbnail} alt="" className="absolute inset-0 w-full h-full object-contain opacity-30" />
               <p className="relative text-white font-bold">{video.title}</p>
-              <p className="relative text-white font-semibold">Premium video · sirf premium members ke liye</p>
-              <p className="relative text-gray-300 text-sm">Sign in karke premium activate karo — uske baad yahi video full chalegi.</p>
-              <p className="relative text-gray-500 text-xs">Filhaal is video ka trailer bhi available nahi hai.</p>
+              <p className="relative text-white font-semibold">Premium video · for premium members only</p>
+              <p className="relative text-gray-300 text-sm">Sign in and activate premium to watch this video in full.</p>
+              <p className="relative text-gray-500 text-xs">This video has no trailer available right now.</p>
             </div>
           ) : (
           <video
@@ -784,11 +784,11 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
                   says exactly that. The full video is unlocked by the account, not
                   by anything this player can do. */}
               <p className="video-player__trailer-note absolute bottom-16 left-4 z-10 rounded-full bg-black/75 px-3 py-1 text-xs text-gray-200">
-                Trailer · full video premium members ke liye
+                Trailer · full video is for premium members only
               </p>
               {premiumTitle && (
                 <p className="video-player__premium-note absolute top-3 left-3 z-10 max-w-[16rem] rounded-lg bg-black/80 px-3 py-2 text-[11px] leading-snug text-gray-200">
-                  Abhi trailer chal raha hai. Sign in karke premium activate karo — phir yahi video full chalegi.
+                  You are watching the trailer. Sign in and activate premium to watch the full video.
                 </p>
               )}
             </>

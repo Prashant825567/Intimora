@@ -853,8 +853,8 @@ test("a guest plays the trailer the backend sent for a premium video", options, 
     }, undefined, { timeout: 20_000 });
     // No sign-in wall in front of it, and the honest label that this is the trailer.
     assert.equal(await player.getByText(/Sign in first to watch this premium video/).count(), 0, "no sign-in gate in the player");
-    await player.getByText("Trailer · full video premium members ke liye").waitFor();
-    await player.getByText(/Abhi trailer chal raha hai/).waitFor();
+    await player.getByText("Trailer · full video is for premium members only").waitFor();
+    await player.getByText(/You are watching the trailer/).waitFor();
     // The guest never asked for the full stream: the backend would refuse it.
     assert.ok(!fixture.state.calls.some((call) => call.path.endsWith("/stream") && !call.search.includes("kind=trailer")),
       "the full stream is not requested for a guest");
@@ -884,7 +884,7 @@ test("the type the server sent decides the trailer label, even for a plain file"
       const video = document.querySelector("#player-container video");
       return video && !video.paused && video.currentTime > 0.05;
     }, undefined, { timeout: 20_000 });
-    await player.getByText("Trailer · full video premium members ke liye").waitFor();
+    await player.getByText("Trailer · full video is for premium members only").waitFor();
     assert.ok((await fixture.state.directTrailerCalls ?? 0) > 0, "the direct file was the source");
     assert.deepEqual(errors, []);
     await context.close();
@@ -1020,7 +1020,7 @@ test("a locked premium video without a trailer explains itself instead of loadin
     const player = page.locator("#player-container");
     await player.waitFor();
     assert.equal(await player.locator("video").count(), 0, "nothing is played");
-    assert.match(await player.innerText(), /Premium video · sirf premium members ke liye/);
+    assert.match(await player.innerText(), /Premium video · for premium members only/);
     assert.match(await player.innerText(), /Sign in karke premium activate karo/);
     assert.match(await player.innerText(), /trailer bhi available nahi hai/i);
     assert.deepEqual(streamCalls(fixture.state), [], "the stream is never requested");
@@ -1140,7 +1140,7 @@ test("an expired stream link is re-issued and playback continues by itself", opt
     });
     assert.match(await player.locator("video").getAttribute("src"), /t=stream-token-2$/, "the player swapped to the freshly issued link");
     assert.equal(await player.getByRole("alert").count(), 0, "no error is shown for a link that renews itself");
-    assert.equal(await player.getByText(/Reload the page|validity khatam/i).count(), 0);
+    assert.equal(await player.getByText(/Reload the page|link has expired/i).count(), 0);
     const detailCalls = fixture.state.calls.filter((call) => call.path === "/api/videos/sample-1").length;
     assert.ok(detailCalls >= 2, `the video was fetched again for a fresh link (got ${detailCalls} detail calls)`);
     assert.deepEqual(errors, []);

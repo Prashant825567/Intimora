@@ -28,7 +28,7 @@ const reasonText: Record<string, string> = {
   unreachable: "The anime server did not answer. Try again in a moment.",
   "no-id": "This card has no usable video id.",
   // The service sends a playlist, but its host refuses the video to this site.
-  refused: "Is title ka video source hamari site ko nahi de raha. Baad me try karo.",
+  refused: "This title's video source is not allowing playback on our site right now. Please try again later.",
 };
 
 const AnimePlayer: React.FC<AnimePlayerProps> = ({ card, onClose }) => {

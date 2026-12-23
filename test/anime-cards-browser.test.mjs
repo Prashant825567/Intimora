@@ -231,7 +231,7 @@ test("anime cards come from the live anime API, recent before popular, and play 
     await page.locator(".video-card--anime").filter({ hasText: "Refused title" }).first().click();
     const refusedDialog = page.getByRole("dialog", { name: "Anime player" });
     await refusedDialog.waitFor();
-    await refusedDialog.getByText(/video source hamari site ko nahi de raha/i).waitFor({ timeout: 20_000 });
+    await refusedDialog.getByText(/not allowing playback on our site/i).waitFor({ timeout: 20_000 });
     assert.ok(refusedRequests.length >= 1, "the playlist was checked once");
     assert.equal(await refusedDialog.locator("video").count(), 0, "nothing is mounted");
     assert.equal(await page.locator("[data-anime-src]").getAttribute("data-anime-src"), "", "no link was played");

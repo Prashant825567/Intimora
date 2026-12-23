@@ -164,7 +164,7 @@ export function showUnlockSplash({ document: doc = globalThis.document, message 
     <div class="unlock-splash__card">
       <img class="unlock-splash__logo" src="/logo.png" alt="Intimora" />
       <span class="unlock-splash__ring" aria-hidden="true"></span>
-      <p class="unlock-splash__title">${message ?? "Ek second… verifying your connection"}</p>
+      <p class="unlock-splash__title">${message ?? "One moment… verifying your connection"}</p>
       <p class="unlock-splash__note">You will be brought back here automatically.</p>
     </div>`;
   doc.body.appendChild(splash);
