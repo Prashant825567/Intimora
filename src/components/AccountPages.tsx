@@ -162,8 +162,9 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
   if (page === "profile") {
     return (
       <section className="account-shell">
-        <form className="account-card" onSubmit={submitProfile}>
+        <form className="account-card account-card--onboarding" onSubmit={submitProfile}>
           <button type="button" className="account-back" onClick={() => { void account.logout().catch(() => setFormError("Could not sign out. Please try again.")); }}><ArrowLeft size={16} /> Sign out</button>
+          <div className="account-steps" aria-hidden="true"><span className="is-active">1</span><i /><span>2</span></div>
           <p className="account-eyebrow">STEP 1 OF 2</p>
           <h1>Complete your profile</h1>
           <p>Choose a name and a unique username for your account.</p>
@@ -180,8 +181,9 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
   if (page === "referral") {
     return (
       <section className="account-shell">
-        <form className="account-card" onSubmit={(event) => { event.preventDefault(); void finishProfile(referral); }}>
+        <form className="account-card account-card--onboarding" onSubmit={(event) => { event.preventDefault(); void finishProfile(referral); }}>
           <button type="button" className="account-back" onClick={() => { setFormError(""); onPage("profile"); }}><ArrowLeft size={16} /> Back to profile</button>
+          <div className="account-steps" aria-hidden="true"><span className="is-done">1</span><i className="is-done" /><span className="is-active">2</span></div>
           <p className="account-eyebrow">STEP 2 OF 2 · OPTIONAL</p>
           <h1>Have a referral code?</h1>
           <p>Enter the code from the person who invited you, or skip this step.</p>
@@ -211,11 +213,13 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
     <section className="dashboard" aria-label="Your dashboard">
       <div className="dashboard__header">
         <div className="dashboard__identity">
-          <div className="dashboard__avatar dashboard__avatar--blank" aria-label="Profile picture placeholder"><User size={30} aria-hidden="true" /></div>
+          <div className="dashboard__avatar-ring">
+            <div className="dashboard__avatar dashboard__avatar--blank" aria-label="Profile picture placeholder"><User size={30} aria-hidden="true" /></div>
+          </div>
           <div className="min-w-0">
             <p className="account-eyebrow">YOUR ACCOUNT</p>
             <h1>{profile.name}</h1>
-            <p>{profile.email || "No email on this account"}</p>
+            <p className="dashboard__email">{profile.email || "No email on this account"}</p>
             <p className="dashboard__handle">@{profile.username}</p>
           </div>
         </div>
