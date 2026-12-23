@@ -28,10 +28,16 @@ export function useAccount(enabled: boolean) {
   const hydrate = useCallback(async (user: FirebaseUser, sequence: number) => {
     const current = () => mounted.current && generation.current === sequence && currentUser.current?.uid === user.uid;
     try {
-      const { exists, backend } = await verifyAccount(user);
+      const { exists, backend, profile: verifiedProfile } = await verifyAccount(user);
       if (!current()) return;
       if (!exists) {
         setState({ status: "needs-profile", identity: user, profile: null });
+        return;
+      }
+      // Newer hosts send the full profile with verify, so the account opens in
+      // one round trip. Older hosts fall back to /api/auth/me.
+      if (verifiedProfile) {
+        setState({ status: "ready", identity: user, profile: verifiedProfile });
         return;
       }
       const profile = await getMyAccount(user, backend);

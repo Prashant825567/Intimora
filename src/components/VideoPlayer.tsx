@@ -546,7 +546,10 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
       onSignIn();
       return;
     }
-    const raw = source || video.videoUrl || video.fallbackVideoUrl || "";
+    // The element's own currentSrc is the exact file playing right now (after a
+    // fallback or a refreshed link); `source` is the same value in normal use.
+    const currentSrc = videoRef.current?.currentSrc || "";
+    const raw = source || (/^https?:\/\//i.test(currentSrc) ? currentSrc : "") || video.videoUrl || video.fallbackVideoUrl || "";
     if (!raw) return;
     let href = raw;
     try {

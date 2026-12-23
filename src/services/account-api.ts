@@ -167,10 +167,17 @@ function profileFrom(input: unknown, user: FirebaseUser): AccountProfile {
 export async function verifyAccount(user: FirebaseUser, backend?: string) {
   const result = await authorized(user, (value) => request("/api/auth/verify", { method: "POST", token: value, backend }));
   if (typeof result.data.exists !== "boolean") throw new AccountRequestError();
-  return { exists: result.data.exists, backend: result.backend };
+  // Upgraded hosts return the full user with its collections here, so the
+  // dashboard can open without a second round trip to /api/auth/me.
+  let profile: AccountProfile | undefined;
+  if (result.data.exists && result.data.user && typeof result.data.user === "object") {
+    try { profile = { ...profileFrom(result.data.user, user), backendBase: result.backend }; } catch { profile = undefined; }
+  }
+  return { exists: result.data.exists, backend: result.backend, profile };
 }
 
 export async function getMyAccount(user: FirebaseUser, backend?: string) {
+  // Kept for clients on older hosts that do not include the user in verify.
   const result = await authorized(user, (value) => request("/api/auth/me", { token: value, backend }));
   return { ...profileFrom(result.data.user, user), backendBase: result.backend };
 }

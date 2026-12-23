@@ -736,9 +736,9 @@ function App() {
         {accountPage ? (
           <AccountPages page={accountPage} account={account} videos={videos} catalogLoading={!apiError && (initialLoading || catalogStatus === "loading")} catalogUnavailable={apiError || catalogStatus === "partial"} onRetryCatalog={retryCatalog} renderVideos={(items) => <VideoGrid videos={items} onPlay={handlePlayVideo} onShare={setShareVideo} onSave={handleSave} account={account} liveLikes={liveLikes} />} onPage={(page) => goTo(`/${page}`)} onBack={() => goTo("/")} onPremiumChanged={retryCatalog} renderAnime={(cards) => <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 mt-4">{cards.map((card) => renderAnimeCard(card))}</div>} />
         ) : submittedQuery !== null ? (
-          <section aria-label="Search results">
-            <div className="mb-6">
-              <h2 className="mobile-break-words text-white text-2xl font-bold">Search results for <span style={{ color: "#c9a84c" }}>"{submittedQuery}"</span></h2>
+          <section aria-label="Search results" className="search-page">
+            <div className="search-page__head mb-6">
+              <h2 className="search-page__title mobile-break-words text-white text-2xl font-bold">Search results for <span style={{ color: "#c9a84c" }}>"{submittedQuery}"</span></h2>
               {!searchInProgress && !searchError && <p className="text-gray-500 text-sm mt-1">{searchResults?.length ?? 0} videos found</p>}
             </div>
             {searchInProgress ? <div className="catalog-status" role="status"><Loader2 className="w-4 h-4 animate-spin" /> Searching…</div>
