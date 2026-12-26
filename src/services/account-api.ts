@@ -7,6 +7,7 @@ import { parsePremiumEntry, parsePremiumPeriods, parsePremiumStatus, redeemError
 import { setViewerToken } from "./premium-viewer.mjs";
 import { PHP_ORIGIN_OVERRIDE } from "../config/php-backend.mjs";
 import { requestPhpUnlock } from "./php-session.mjs";
+import { accountBackendFor, rememberAccountBackend } from "./account-backend.mjs";
 
 const request = createAuthenticatedRequest({
   selectBackend: primeBackendSelection,
@@ -135,7 +136,8 @@ async function authorized<T>(user: FirebaseUser, run: (value: string) => Promise
 // reads carry. The account hook owns when this runs; the API layer only asks for
 // a fresh one when the token it holds has expired.
 export async function primePremiumViewer(user: FirebaseUser): Promise<void> {
-  const result = await authorized(user, (value) => request("/api/premium/viewer", { method: "POST", token: value }));
+  const backend = accountBackendFor(user.uid) ?? undefined;
+  const result = await authorized(user, (value) => request("/api/premium/viewer", { method: "POST", token: value, backend }));
   const raw = result.data as Record<string, unknown>;
   const viewer = typeof raw.viewer === "string" ? raw.viewer : "";
   if (!viewer) throw new AccountRequestError();
@@ -167,6 +169,9 @@ function profileFrom(input: unknown, user: FirebaseUser): AccountProfile {
 export async function verifyAccount(user: FirebaseUser, backend?: string) {
   const result = await authorized(user, (value) => request("/api/auth/verify", { method: "POST", token: value, backend }));
   if (typeof result.data.exists !== "boolean") throw new AccountRequestError();
+  // The server that answered with the account is the one that holds it, so the
+  // next page load asks that server first even if the load balancer moved on.
+  if (result.data.exists) rememberAccountBackend(user.uid, result.backend);
   // Upgraded hosts return the full user with its collections here, so the
   // dashboard can open without a second round trip to /api/auth/me.
   let profile: AccountProfile | undefined;
@@ -196,6 +201,7 @@ export async function createAccount(user: FirebaseUser, input: { name: string; u
     // A previous registration may have succeeded despite a lost response.
     if (!(error instanceof AccountRequestError) || error.code !== "already_exists") throw error;
   }
+  rememberAccountBackend(user.uid, backend);
   return backend;
 }
 
@@ -218,7 +224,10 @@ export async function toggleAccountVideo(
       if (typeof meta[key] === "string" && meta[key]) body[key] = meta[key];
     }
   }
-  const { data } = await authorized(user, (value) => request(`/api/videos/${id}/${action}`, { method: "POST", token: value, backend, body }));
+  // Account writes go to the server that holds the account; a video from another
+  // server must not move the account's likes or saves to a server without it.
+  const accountBackend = accountBackendFor(user.uid) ?? backend;
+  const { data } = await authorized(user, (value) => request(`/api/videos/${id}/${action}`, { method: "POST", token: value, backend: accountBackend, body }));
   const key = action === "like" ? "liked" : "saved";
   const listKey = action === "like" ? "likedVideos" : "savedVideos";
   if (typeof data[key] !== "boolean" || (data[listKey] !== undefined && !Array.isArray(data[listKey]))) throw new AccountRequestError();

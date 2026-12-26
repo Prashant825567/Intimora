@@ -6,6 +6,7 @@ import { setViewerRefresher } from "../services/premium-viewer.mjs";
 import type { AccountProfile, SavedAnime } from "../services/account-api";
 import { ANIME_ID_PREFIX } from "../services/anime-api.mjs";
 import { AccountRequestError } from "../services/auth-request.mjs";
+import { accountBackendFor } from "../services/account-backend.mjs";
 import type { Video } from "../data/mockVideos";
 
 type AccountStatus = "checking" | "guest" | "needs-profile" | "ready" | "error";
@@ -28,7 +29,23 @@ export function useAccount(enabled: boolean) {
   const hydrate = useCallback(async (user: FirebaseUser, sequence: number) => {
     const current = () => mounted.current && generation.current === sequence && currentUser.current?.uid === user.uid;
     try {
-      const { exists, backend, profile: verifiedProfile } = await verifyAccount(user);
+      // Ask the server that held this account before other servers, because the
+      // load balancer can name a different one on every page load. A server that
+      // does not know the account yet is the fallback.
+      let verified: Awaited<ReturnType<typeof verifyAccount>> | null;
+      const remembered = accountBackendFor(user.uid);
+      if (remembered) {
+        try { verified = await verifyAccount(user, remembered); }
+        catch { verified = null; }
+        if (!verified || !verified.exists) {
+          const fallback = await verifyAccount(user).catch(() => null);
+          if (fallback?.exists) verified = fallback;
+        }
+      } else {
+        verified = await verifyAccount(user);
+      }
+      if (!verified) throw new AccountRequestError();
+      const { exists, backend, profile: verifiedProfile } = verified;
       if (!current()) return;
       if (!exists) {
         setState({ status: "needs-profile", identity: user, profile: null });
