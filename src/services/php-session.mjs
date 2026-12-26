@@ -155,3 +155,48 @@ export function resetPhpSession(storage) {
   leaving = false;
   clearFailure();
 }
+
+// Quiet unlock: the hosting check runs inside a hidden iframe on this page, so
+// the visitor's playback and scroll are never interrupted by a reload. The
+// iframe visits the PHP host's own `/__unlock` route (which re-issues the
+// cookie for cross-site use) and then lands on that host's `/api/health`. The
+// parent polls the health route with the cookie until it answers JSON.
+export async function preparePhpHost(origin, { timeoutMs = 8000, pollMs = 400 } = {}) {
+  if (!state.php || !state.backend || state.backend !== origin) return false;
+  if (typeof document === "undefined" || !document.body) return false;
+  if (hasProvenSession({ storage: undefined })) return true;
+  const probe = async () => {
+    try {
+      const res = await fetch(`${origin}/api/health`, {
+        mode: "cors", credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
+      });
+      if (!res.ok) return false;
+      const body = await res.json();
+      return body && body.ok === true;
+    } catch { return false; }
+  };
+  if (await probe()) { confirmPhpSession(); return true; }
+  // The iframe goes through the host's own check page once, then our unlock
+  // route re-sets the cookie with SameSite=None and returns to the host itself.
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.style.cssText = "position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;left:-9999px;top:-9999px;";
+  // The unlock route only returns to the public site (or, on newer PHP files,
+  // the host itself). A tiny same-site image is the lightest return page.
+  const host = typeof location === "undefined" ? "intimora.net" : location.hostname;
+  const site = host === "intimora.net" || host === "intimora.tg" ? location.origin : "https://intimora.net";
+  const back = `${site}/logo.png`;
+  frame.src = `${origin}/__unlock?back=${encodeURIComponent(back)}`;
+  document.body.appendChild(frame);
+  const deadline = Date.now() + Math.max(1000, timeoutMs);
+  try {
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+      if (await probe()) { confirmPhpSession(); return true; }
+    }
+    return false;
+  } finally {
+    try { frame.remove(); } catch { /* already gone */ }
+  }
+}

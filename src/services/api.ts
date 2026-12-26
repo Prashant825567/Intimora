@@ -4,12 +4,12 @@ import { PHP_ORIGIN_OVERRIDE } from "../config/php-backend.mjs";
 import { activeTarget, confirmPhpSession, notePhpFailure,
   phpFailureReason,
   phpSessionPending,
+  preparePhpHost,
   requestPhpUnlock,
   resetPhpSession,
   setActiveTarget,
 } from "./php-session.mjs";
 import { recordDiagnostic } from "./diagnostics.mjs";
-import { registerEntry } from "./identity.mjs";
 import { playbackSources, trailerSource } from "./media-source.mjs";
 import { ensureViewerToken, viewerQuery } from "./premium-viewer.mjs";
 import { fetchAnimeStream, fetchAnimeIframe, hlsPlayable, isHlsLink } from "./anime-api.mjs";
@@ -20,9 +20,9 @@ const visitor = createVisitorRequest({
   // The load balancer decides everything: its `php` flag selects the transport.
   // PHP_ORIGIN_OVERRIDE is empty in normal use; it only pins a host for testing.
   backendOverride: PHP_ORIGIN_OVERRIDE,
-  // Prefer a plain Node host from the load balancer's own list so no cookie
-  // check is needed; a PHP host unlocks immediately when it is the only option.
-  preferPlainBackend: true,
+  // Whatever host discovery names is used. A PHP host is prepared quietly in a
+  // hidden iframe as soon as it is chosen; the full unlock page is the fallback.
+  preparePhpHost: ({ backend }: { backend: string }) => preparePhpHost(backend),
   unlockOnSelect: true,
   // Remembers which backend the visitor is on, including whether it is a PHP
   // host, so media and account calls follow the same rules.
@@ -629,17 +629,11 @@ export function startEntry(): Promise<void> {
       // asked for first: an ordinary API host gets the visitor row straight away
       // (no cookie, no check page, no redirect at all), and only a PHP host is
       // asked for its cookie through the identity step.
-      const target = await visitor.selectTarget().catch(() => null);
-      const writeRow = () => visitor.requestJson("/api/visit", { method: "POST", body: payload }).catch(() => {});
-      if (target?.php) {
-        const identity = await registerEntry({ payload });
-        // An identity step that could neither register nor hand the browser to
-        // its check page (no host configured, an answer this app cannot read)
-        // still leaves the one row to this page load's own server.
-        if (!identity.ok && !(identity as { unlocking?: boolean }).unlocking) await writeRow();
-      } else {
-        await writeRow();
-      }
+      await visitor.selectTarget().catch(() => null);
+      // The visitor row goes to whichever host discovery named, with the same
+      // transport its own calls use. No separate PHP identity host is contacted,
+      // so a PHP pick never adds a second check-page trip.
+      await visitor.requestJson("/api/visit", { method: "POST", body: payload }).catch(() => {});
     } catch { /* The identity step never blocks the catalogue. */ }
     await discover().catch(() => {});
   })();

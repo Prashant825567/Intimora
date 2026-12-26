@@ -12,3 +12,4 @@ export function notePhpFailure(detail?: { challenge?: boolean; blocked?: boolean
 export function phpFailureReason(): { kind: string; status?: number; path?: string } | null;
 export function confirmPhpSession(options?: { storage?: any; now?: number }): void;
 export function resetPhpSession(storage?: any): void;
+export function preparePhpHost(origin: string, options?: { timeoutMs?: number; pollMs?: number }): Promise<boolean>;
