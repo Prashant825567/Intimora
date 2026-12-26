@@ -107,6 +107,10 @@ export function createVisitorRequest(options = {}) {
   const onOutcome = typeof options.onOutcome === "function" ? options.onOutcome : null;
   // A pinned origin is treated as PHP, because that is what it is used for.
   const pinnedPhp = Boolean(backendOverride);
+  // Production asks discovery for a plain (non-PHP) host first and unlocks a PHP
+  // host the moment it is picked, so a browser never sits inside a failing call.
+  const preferPlainBackend = options.preferPlainBackend === true;
+  const unlockOnSelect = options.unlockOnSelect === true;
   const fetcher = options.fetcher ?? ((url, init) => fetch(url, init));
   // The selection lives in this closure for the life of the page load only.
   let cached;
@@ -302,6 +306,18 @@ export function createVisitorRequest(options = {}) {
         }
       }
       if (!fallback) throw new Error(UNAVAILABLE);
+      // The load balancer also lists every server. When its single pick is a PHP
+      // host, a plain Node host from that same list needs no cookie check at all,
+      // so prefer it. The PHP host stays as the fallback.
+      if (fallback.php && preferPlainBackend && discoveryUrl && discoveryUrl.endsWith("/api/get-server")) {
+        const serversUrl = discoveryUrl.replace(/\/api\/get-server$/, "/api/servers");
+        const listed = await readJson(serversUrl, "GET", { timeoutMs: DISCOVERY_TIMEOUT_MS });
+        const servers = Array.isArray(listed.body?.data?.servers) ? listed.body.data.servers : [];
+        const plain = servers
+          .map((item) => ({ backend: publicBackendBase(item?.server), php: item?.php === true }))
+          .filter((item) => item.backend && !item.php && !isCoolingDown(item.backend));
+        if (plain.length) fallback = plain[Math.floor(Math.random() * plain.length)];
+      }
       if (generation !== startedGeneration) {
         const latest = current();
         if (latest) return { backend: latest.backend, php: latest.php === true };
@@ -311,8 +327,17 @@ export function createVisitorRequest(options = {}) {
       return fallback;
     })();
     bootstrap = request;
-    try { return announce(await request); }
-    finally { if (bootstrap === request) bootstrap = undefined; }
+    try {
+      const target = await request;
+      const announced = announce(target);
+      // A PHP host needs its own check page once per page load. Going there as
+      // soon as one is chosen is faster than waiting for a call to be refused.
+      if (announced.php === true && unlockOnSelect && requestUnlock) {
+        const unlocking = requestUnlock({ path: "/", challenge: true, cors: false });
+        if (unlocking) throw new Error(UNAVAILABLE);
+      }
+      return announced;
+    } finally { if (bootstrap === request) bootstrap = undefined; }
   }
 
   async function selectBackend() {

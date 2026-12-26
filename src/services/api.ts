@@ -20,6 +20,10 @@ const visitor = createVisitorRequest({
   // The load balancer decides everything: its `php` flag selects the transport.
   // PHP_ORIGIN_OVERRIDE is empty in normal use; it only pins a host for testing.
   backendOverride: PHP_ORIGIN_OVERRIDE,
+  // Prefer a plain Node host from the load balancer's own list so no cookie
+  // check is needed; a PHP host unlocks immediately when it is the only option.
+  preferPlainBackend: true,
+  unlockOnSelect: true,
   // Remembers which backend the visitor is on, including whether it is a PHP
   // host, so media and account calls follow the same rules.
   onTarget: setActiveTarget,

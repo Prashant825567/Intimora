@@ -2,7 +2,11 @@ export interface VisitorRequestOptions {
   discoveryUrl: string;
   fetcher?: typeof fetch;
   backendOverride?: string;
-  requestUnlock?: (context: { path: string; challenge: boolean }) => boolean;
+  // Production: pick a plain host from the load balancer's list when its single
+  // pick is a PHP host, and unlock a PHP host the moment it is chosen.
+  preferPlainBackend?: boolean;
+  unlockOnSelect?: boolean;
+  requestUnlock?: (context: { path: string; challenge: boolean; cors?: boolean }) => boolean;
   onTarget?: (target: { backend: string; php: boolean }) => void;
   onPhpSuccess?: () => void;
   onOutcome?: (outcome: { path: string; php: boolean; ok: boolean; challenge: boolean; blocked: boolean; status?: number }) => void;
