@@ -906,8 +906,8 @@ test("the dashboard shows the premium window and redeems referrals through the b
 
     const premium = page.getByRole("region", { name: "Premium" });
     await premium.waitFor();
-    await premium.getByText(/Premium active nahi hai/).waitFor();
-    await premium.getByText(/2 available · 2 used · 4 total · har referral 2.5 ghanta/).waitFor();
+    await premium.getByText(/Premium is not active/).waitFor();
+    await premium.getByText(/2 available · 2 used · 4 total · each referral = 2h 30m/).waitFor();
     assert.ok(state.calls.some((call) => call.path === "/api/premium/status" && call.method === "GET"), "the status is fetched with the bearer token");
     assert.ok(state.calls.some((call) => call.path === "/api/premium/history"));
 
@@ -915,18 +915,22 @@ test("the dashboard shows the premium window and redeems referrals through the b
     const one = premium.getByRole("button", { name: /Use 1 referral = 2h 30m/ });
     await one.waitFor();
     await premium.getByRole("button", { name: /Use 2 referrals = 5h 0m/ }).waitFor();
-    await premium.getByRole("button", { name: /Use 4 referrals/ }).count().then((count) => assert.equal(count, 0, "only counts the backend can cover are offered"));
+    // A choice the balance cannot cover stays visible but disabled, and says how
+    // many more referrals it needs.
+    const four = premium.getByRole("button", { name: /Use 4 referrals.*need 2 more/ });
+    await four.waitFor();
+    assert.equal(await four.isDisabled(), true);
     await one.click();
 
-    await premium.getByText(/Premium active · 2h 30m baaki/).waitFor();
+    await premium.getByText(/Premium active · 2h 30m left/).waitFor();
     assert.deepEqual(state.redeemCalls, [1], "one referral was sent");
-    assert.equal(await premium.getByText(/2h 30m premium add ho gaya/).count(), 1, "the added window is reported");
-    // With nothing left, the panel says so instead of offering a button the
-    // backend would refuse.
-    // The answer's own status replaces the old one: one referral is left, so only
-    // that option is offered — the four-referral option is gone with the window.
+    assert.equal(await premium.getByText(/2h 30m of premium added/).count(), 1, "the added window is reported");
     await premium.getByText(/1 available · 3 used · 4 total/).waitFor();
-    assert.deepEqual(await premium.getByRole("button", { name: /Use \d+ referral/ }).allInnerTexts(), ["Use 1 referral = 2h 30m"]);
+    assert.deepEqual(await premium.getByRole("button", { name: /Use \d+ referrals? =/ }).allInnerTexts(), [
+      "Use 1 referral = 2h 30m",
+      "Use 2 referrals = 5h 0m · need 1 more",
+      "Use 4 referrals = 10h 0m · need 3 more",
+    ]);
     assert.deepEqual(state.redeemCalls, [1], "only the accepted redemption was sent");
 
     // The dashboard still fits a phone with the new panel on it.

@@ -2590,6 +2590,22 @@ input:focus-visible {
 }
 .referral-node:hover { border-color: rgba(216, 183, 89, 0.6); }
 
+/* Premium balance and redeem options */
+.premium-panel__balance strong { color: #f0d080; font-weight: 700; }
+.premium-panel__low {
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid rgba(216, 183, 89, 0.35);
+  border-radius: 0.75rem;
+  background: rgba(201, 168, 76, 0.08);
+  color: #f0d080;
+  font-size: 0.85rem;
+}
+.premium-panel__redeem button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Premium and referrals pages */
 .dashboard--subpage { max-width: 56rem; margin: 0 auto; }
 .dashboard__subhead { margin-bottom: 1.5rem; }

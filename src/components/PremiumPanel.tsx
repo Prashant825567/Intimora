@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, ShieldCheck, Sparkles } from "lucide-react";
 import type { FirebaseUser } from "../services/firebase";
 import { getPremiumHistory, getPremiumStatus, redeemReferrals } from "../services/account-api";
-import { formatPremiumWindow, premiumSecondsLeft, redeemErrorMessage, redemptionSeconds } from "../services/premium.mjs";
+import { formatPremiumWindow, premiumSecondsLeft, redeemErrorMessage, redeemOptions, redemptionSeconds } from "../services/premium.mjs";
 import type { PremiumHistory, PremiumStatus } from "../services/premium.mjs";
 import { AccountRequestError } from "../services/auth-request.mjs";
 
@@ -91,7 +91,6 @@ export default function PremiumPanel({ user, backend, onChanged }: Props) {
   // What the visitor reads: the live count until the server's end date. Falls to
   // 0 (and the panel switches to "not active") the moment it runs out.
   const secondsLeft = premiumSecondsLeft(status, now);
-  const open = (count: number) => redemptionSeconds(status, count);
 
   return (
     <section className="dashboard__section premium-panel" aria-label="Premium">
@@ -115,20 +114,39 @@ export default function PremiumPanel({ user, backend, onChanged }: Props) {
             ) : (
               <p className="premium-panel__state" role="status">Premium is not active — premium videos play trailer only.</p>
             )}
-            <p className="account-hint">
-              Referral premium: {status.referrals.available} available · {status.referrals.used} used · {status.referrals.total} total
-              {status.referrals.hoursEach ? ` · each referral = ${status.referrals.hoursEach}h` : ""}
-            </p>
-            {available > 0 ? (
-              <div className="premium-panel__redeem">
-                {[1, 2, 4].filter((count) => count <= available).map((count) => (
-                  <button key={count} type="button" className="catalog-status__retry" disabled={busy > 0} onClick={() => { void redeem(count); }}>
-                    {busy === count ? <Loader2 className="inline w-4 h-4 animate-spin" /> : null}
-                    Use {count} referral{count > 1 ? "s" : ""}{open(count) ? ` = ${formatPremiumWindow(open(count))}` : ""}
-                  </button>
-                ))}
-              </div>
-            ) : <p className="dashboard__empty">No referrals available yet. Redeem them here when a new referral arrives.</p>}
+            <div className="premium-panel__balance">
+              <p className="account-hint">
+                Referral balance: <strong>{available} available</strong> · {status.referrals.used} used · {status.referrals.total} total
+                {status.referrals.hoursEach ? ` · each referral = ${formatPremiumWindow(redemptionSeconds(status, 1))}` : ""}
+              </p>
+              {available > 0 && redemptionSeconds(status, available) > 0 && (
+                <p className="account-hint">
+                  Your balance is worth {formatPremiumWindow(redemptionSeconds(status, available))} of premium.
+                </p>
+              )}
+            </div>
+            {available === 0 && (
+              <p className="premium-panel__low" role="status">
+                Not enough balance. You need at least 1 available referral to redeem premium. Share your referral code to earn more.
+              </p>
+            )}
+            <div className="premium-panel__redeem" aria-label="Redeem referrals">
+              {redeemOptions(status).map((option) => (
+                <button
+                  key={option.count}
+                  type="button"
+                  className="catalog-status__retry"
+                  disabled={busy > 0 || !option.enabled}
+                  aria-disabled={!option.enabled}
+                  onClick={() => { if (option.enabled) void redeem(option.count); }}
+                >
+                  {busy === option.count ? <Loader2 className="inline w-4 h-4 animate-spin" /> : null}
+                  Use {option.count} referral{option.count > 1 ? "s" : ""}
+                  {option.seconds ? ` = ${formatPremiumWindow(option.seconds)}` : ""}
+                  {option.needed > 0 ? ` · need ${option.needed} more` : ""}
+                </button>
+              ))}
+            </div>
             {message && <p className="account-hint" role="status">{message}</p>}
             {status.referrals.availableCodes.length > 0 && (
               <p className="account-hint">Available codes: {status.referrals.availableCodes.slice(0, 4).join(", ")}</p>

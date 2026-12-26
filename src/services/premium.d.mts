@@ -56,5 +56,13 @@ export function premiumSecondsLeft(status: PremiumStatus | null, now?: number): 
 export function redemptionSeconds(status: PremiumStatus | null, count: number): number;
 export function redeemErrorCode(message: unknown): "none_available" | "not_enough" | "too_few" | "unavailable";
 export function redeemErrorMessage(code: string): string;
+export const REDEEM_COUNTS: number[];
+export interface RedeemOption {
+  count: number;
+  seconds: number;
+  needed: number;
+  enabled: boolean;
+}
+export function redeemOptions(status: PremiumStatus | null, counts?: number[]): RedeemOption[];
 export const PREMIUM_CODES: string[];
 export function formatPremiumWindow(totalSeconds: number): string;

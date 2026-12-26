@@ -89,6 +89,22 @@ export function redemptionSeconds(status, count) {
   return each > 0 && n > 0 ? each * n : 0;
 }
 
+// The redemption choices the panel always offers. Each one says how many more
+// referrals the visitor needs, so a disabled choice is a clear next step and
+// not a dead button.
+export const REDEEM_COUNTS = [1, 2, 4];
+
+export function redeemOptions(status, counts = REDEEM_COUNTS) {
+  const available = status?.referrals?.available ?? 0;
+  const list = Array.isArray(counts) && counts.length ? counts : REDEEM_COUNTS;
+  return list
+    .filter((count) => Number.isInteger(count) && count > 0)
+    .map((count) => {
+      const needed = Math.max(0, count - available);
+      return { count, seconds: redemptionSeconds(status, count), needed, enabled: needed === 0 };
+    });
+}
+
 export function parsePremiumEntry(payload) {
   const data = dataOf(payload);
   if (!data) return null;
@@ -157,8 +173,8 @@ export function parsePremiumPeriods(payload) {
 // The app's own wording. The host's sentence is never rendered, so a reflection or
 // an unescaped banner from a free host cannot reach the page.
 const MESSAGES = {
-  none_available: "No referrals available right now. Redeem them when a new referral arrives.",
-  not_enough: "Not enough referrals available. Choose a smaller number.",
+  none_available: "Not enough balance. No referrals are available right now. Redeem them when a new referral arrives.",
+  not_enough: "Not enough balance. Choose a smaller number of referrals.",
   too_few: "At least 1 referral is needed.",
 };
 
