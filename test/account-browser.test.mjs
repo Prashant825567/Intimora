@@ -616,6 +616,7 @@ test("sanitized referral fixture renders only two descendant levels, grouped by 
     await page.goto(`${base}/login`);
     assert.equal(await page.getByRole("button", { name: /I AM 18/i }).count(), 0, "the sign-in page never shows the front-door gate");
     await page.getByRole("button", { name: "Sign in with Google" }).click();
+    await page.getByRole("button", { name: /^Referrals/ }).click();
     const network = page.getByRole("region", { name: "Referral network" });
     await network.getByText("Direct Alice").waitFor();
     await network.getByText("Second Bob").waitFor();
@@ -825,6 +826,7 @@ test("privacy-safe referrals use the verified backend and retry a temporary fail
     await page.goto(`${base}/login`);
     assert.equal(await page.getByRole("button", { name: /I AM 18/i }).count(), 0, "the sign-in page never shows the front-door gate");
     await page.getByRole("button", { name: "Sign in with Google" }).click();
+    await page.getByRole("button", { name: /^Referrals/ }).click();
     const network = page.getByRole("region", { name: "Referral network" });
     await network.getByRole("alert").getByText(/Could not load referrals/).waitFor();
     state.failReferrals = false;
@@ -900,6 +902,7 @@ test("the dashboard shows the premium window and redeems referrals through the b
     await page.goto(`${base}/dashboard`);
     await page.getByRole("button", { name: "Sign in with Google" }).click();
     await page.getByRole("heading", { name: "Viewer Name" }).waitFor();
+    await page.getByRole("button", { name: /^Premium/ }).click();
 
     const premium = page.getByRole("region", { name: "Premium" });
     await premium.waitFor();
@@ -952,6 +955,7 @@ test("the premium window counts down live and ends on the server's own clock", b
     };
     await page.goto(`${base}/dashboard`);
     await page.getByRole("button", { name: "Sign in with Google" }).click();
+    await page.getByRole("button", { name: /^Premium/ }).click();
     const premium = page.getByRole("region", { name: "Premium" });
     await premium.waitFor();
     // The countdown starts from the server's clock and moves on its own. The first

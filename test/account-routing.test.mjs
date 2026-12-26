@@ -20,7 +20,7 @@ test("local production server serves account deep links and the unchanged root v
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
-    for (const pathname of ["/login", "/profile", "/referral", "/dashboard", "/login/", "/profile/", "/referral/", "/dashboard/", "/trending", "/new/", "/exclusive", "/categories/", "/search?q=cats%20%26%20dogs", "/watch/video-1", "/watch/video-1/"]) {
+    for (const pathname of ["/login", "/profile", "/referral", "/dashboard", "/premium", "/referrals", "/login/", "/profile/", "/referral/", "/dashboard/", "/premium/", "/referrals/", "/trending", "/new/", "/exclusive", "/categories/", "/search?q=cats%20%26%20dogs", "/watch/video-1", "/watch/video-1/"]) {
       const response = await fetch(`${base}${pathname}`);
       assert.equal(response.status, 200, pathname);
       assert.match(await response.text(), /<div id="root"><\/div>/);

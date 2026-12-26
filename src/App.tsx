@@ -254,7 +254,7 @@ function App() {
     let destination: AccountPage | null = null;
     if (account.status === "guest" && accountPage !== "login") destination = "login";
     else if (account.status === "needs-profile" && accountPage !== "profile" && accountPage !== "referral") destination = "profile";
-    else if (account.status === "ready" && accountPage !== "dashboard") destination = "dashboard";
+    else if (account.status === "ready" && !new Set<string>(["dashboard", "premium", "referrals"]).has(accountPage)) destination = "dashboard";
     if (destination) goTo(`/${destination}`, true);
   }, [accessGranted, account.status, accountPage]);
 

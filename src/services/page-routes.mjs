@@ -8,7 +8,7 @@ export const BROWSE_PATHS = Object.freeze({
 });
 
 const viewsByPath = new Map(Object.entries(BROWSE_PATHS).map(([view, path]) => [path, view]));
-const accountRoute = /^\/(login|profile|referral|dashboard)\/?$/;
+const accountRoute = /^\/(login|profile|referral|referrals|dashboard|premium)\/?$/;
 const watchRoute = /^\/watch\/([A-Za-z0-9_-]{1,128})\/?$/;
 const videoId = /^[A-Za-z0-9_-]{1,128}$/;
 

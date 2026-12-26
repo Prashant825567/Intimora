@@ -9,7 +9,7 @@ test("browse and account routes are stable, direct-linkable, and accept a traili
     assert.ok(isAppPath(pathname));
     if (pathname !== "/") assert.equal(browseViewFromPath(`${pathname}/`), view);
   }
-  for (const page of ["login", "profile", "referral", "dashboard"]) {
+  for (const page of ["login", "profile", "referral", "dashboard", "premium", "referrals"]) {
     assert.equal(accountPageFromPath(`/${page}`), page);
     assert.equal(accountPageFromPath(`/${page}/`), page);
     assert.ok(isAppPath(`/${page}`));

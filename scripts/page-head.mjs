@@ -39,6 +39,8 @@ const OTHER_HEADS = {
   "/profile": { title: "Your Profile | Intimora", description: "Your Intimora profile and saved videos." },
   "/referral": { title: "Referral Program | Intimora", description: "Invite friends to Intimora with your referral code." },
   "/dashboard": { title: "Account | Intimora", description: "Your Intimora account dashboard." },
+  "/premium": { title: "Premium | Intimora", description: "Redeem referrals and see your premium history on Intimora." },
+  "/referrals": { title: "Referrals | Intimora", description: "Share your referral code and see your referral tree on Intimora." },
 };
 
 // Catalogue text is untrusted: strip control characters, collapse whitespace,

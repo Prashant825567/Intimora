@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bookmark, Check, Copy, Heart, Loader2, LogOut, ShieldCheck, User, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bookmark, Check, Copy, Heart, Loader2, LogOut, ShieldCheck, Sparkles, User, Users } from "lucide-react";
 import type { Video } from "../data/mockVideos";
 import type { AccountController } from "../hooks/useAccount";
 import type { AnimeCard as AnimeCardData } from "../services/anime-api.mjs";
@@ -11,7 +11,7 @@ import ReferralFlow from "./ReferralFlow";
 import PremiumPanel from "./PremiumPanel";
 import { AccountRequestError } from "../services/auth-request.mjs";
 
-export type AccountPage = "login" | "profile" | "referral" | "dashboard";
+export type AccountPage = "login" | "profile" | "referral" | "dashboard" | "premium" | "referrals";
 
 interface Props {
   page: AccountPage;
@@ -34,7 +34,7 @@ interface Props {
 const validName = (value: string) => value.trim().length >= 1 && value.trim().length <= 100;
 const validUsername = (value: string) => /^[A-Za-z0-9_]{3,30}$/.test(value.trim());
 
-type DashboardTab = "library" | "liked" | "saved" | "referrals";
+type DashboardTab = "library" | "liked" | "saved";
 
 export default function AccountPages({ page, account, videos, catalogLoading, catalogUnavailable, onRetryCatalog, renderVideos, renderAnime, onPage, onBack, onPremiumChanged }: Props) {
   const [tab, setTab] = useState<DashboardTab>("library");
@@ -64,7 +64,7 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
     let cancelled = false;
     setTree(null);
     setTreeError(false);
-    if (page !== "dashboard" || tab !== "referrals" || !identity || !ownCode || !referralsEnabled) {
+    if (page !== "referrals" || !identity || !ownCode || !referralsEnabled) {
       setTreeLoading(false);
       return;
     }
@@ -75,7 +75,7 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
       if (!cancelled) setTreeError(true);
     }).finally(() => { if (!cancelled) setTreeLoading(false); });
     return () => { cancelled = true; };
-  }, [page, tab, identity, ownCode, profileBackend, treeRevision]);
+  }, [page, identity, ownCode, profileBackend, treeRevision]);
 
   const submitProfile = (event: FormEvent) => {
     event.preventDefault();
@@ -209,6 +209,54 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
   const hasLiked = profile.likedIds.length + profile.likedAnime.length;
   const hasSaved = profile.savedIds.length + profile.savedAnime.length;
 
+  const backToDashboard = (
+    <button type="button" className="account-back" onClick={() => onPage("dashboard")}><ArrowLeft size={16} /> Back to dashboard</button>
+  );
+
+  if (page === "premium") {
+    return (
+      <section className="dashboard dashboard--subpage" aria-label="Premium">
+        <div className="dashboard__subhead">
+          {backToDashboard}
+          <p className="account-eyebrow">PREMIUM</p>
+          <h1>Premium</h1>
+          <p className="dashboard__subtitle">Redeem your referral rewards and see your premium history.</p>
+        </div>
+        {formError && <p className="account-error" role="alert">{formError}</p>}
+        <PremiumPanel user={identity} backend={profile.backendBase} onChanged={onPremiumChanged} />
+      </section>
+    );
+  }
+
+  if (page === "referrals") {
+    return (
+      <section className="dashboard dashboard--subpage" aria-label="Referrals">
+        <div className="dashboard__subhead">
+          {backToDashboard}
+          <p className="account-eyebrow">REFERRALS</p>
+          <h1>Referrals</h1>
+          <p className="dashboard__subtitle">Share your referral code and see your referral tree.</p>
+        </div>
+        <section className="dashboard__section" aria-label="Referral network">
+          <h2><Users size={19} /> Referrals</h2>
+          <div className="dashboard__code">
+            <div><span>Your referral code</span><strong>{profile.referralCode}</strong><small>Share this code with someone you invite.</small></div>
+            <button type="button" onClick={copyCode} aria-label="Copy referral code">{copied ? <Check size={17} /> : <Copy size={17} />} {copied ? "Copied" : "Copy"}</button>
+          </div>
+          <h3 className="dashboard__subheading">Referral tree</h3>
+          {referralsEnabled && !treeLoading && !treeError && tree && <button type="button" className="catalog-status__retry" onClick={() => setTreeRevision((revision) => revision + 1)}>Refresh referrals</button>}
+          {!referralsEnabled ? <p className="dashboard__empty">Referral details are temporarily unavailable while privacy protection is updated.</p>
+            : treeLoading ? <p className="dashboard__empty">Loading referrals…</p>
+              : treeError ? <div className="dashboard__empty"><p role="alert">Could not load referrals right now.</p><button type="button" className="catalog-status__retry" onClick={() => setTreeRevision((revision) => revision + 1)}>Retry referrals</button></div>
+                : tree?.direct.length ? <>
+                  <p className="account-hint">Direct: {tree.direct.length} · Level 2: {tree.level2.length}</p>
+                  <ReferralFlow tree={tree} ownName={profile.name} ownCode={profile.referralCode} />
+                </> : <p className="dashboard__empty">No referrals yet. Share your code to invite someone.</p>}
+        </section>
+      </section>
+    );
+  }
+
   return (
     <section className="dashboard" aria-label="Your dashboard">
       <div className="dashboard__header">
@@ -226,9 +274,20 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
         <button type="button" className="dashboard__logout" onClick={() => { void account.logout().catch(() => setFormError("Could not sign out. Please try again.")); }}><LogOut size={16} /> Sign out</button>
       </div>
       {formError && <p className="account-error" role="alert">{formError}</p>}
-      {identity && <PremiumPanel user={identity} backend={profile.backendBase} onChanged={onPremiumChanged} />}
+      <div className="dashboard__shortcuts" aria-label="Account pages">
+        <button type="button" className="dashboard__shortcut" onClick={() => onPage("premium")}>
+          <span className="dashboard__shortcut-icon"><Sparkles size={20} aria-hidden="true" /></span>
+          <span className="dashboard__shortcut-text"><strong>Premium</strong><small>Redeem referrals and see your premium history.</small></span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="dashboard__shortcut" onClick={() => onPage("referrals")}>
+          <span className="dashboard__shortcut-icon"><Users size={20} aria-hidden="true" /></span>
+          <span className="dashboard__shortcut-text"><strong>Referrals</strong><small>Share your code and see your referral tree.</small></span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </div>
       <div className="dashboard__tabs" role="tablist" aria-label="Dashboard sections">
-        {([["library", "Library"], ["liked", "Liked"], ["saved", "Saved"], ["referrals", "Referrals"]] as const).map(([key, label]) => (
+        {([["library", "Library"], ["liked", "Liked"], ["saved", "Saved"]] as const).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} className={`dashboard__tab ${tab === key ? "is-active" : ""}`} onClick={() => setTab(key)}>
             {label}
             {key === "liked" && <span>{hasLiked}</span>}
@@ -237,7 +296,7 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
         ))}
       </div>
 
-      {catalogUnavailable && tab !== "referrals" && (profile.likedIds.length > 0 || profile.savedIds.length > 0) && <div className="catalog-status" role="status"><span>We could not check the full video catalog.</span><button type="button" className="catalog-status__retry" onClick={onRetryCatalog}>Retry</button></div>}
+      {catalogUnavailable && (profile.likedIds.length > 0 || profile.savedIds.length > 0) && <div className="catalog-status" role="status"><span>We could not check the full video catalog.</span><button type="button" className="catalog-status__retry" onClick={onRetryCatalog}>Retry</button></div>}
 
       {tab === "library" && (
         <>
@@ -273,25 +332,6 @@ export default function AccountPages({ page, account, videos, catalogLoading, ca
           {!saved.length && profile.savedIds.length > 0 && (catalogLoading ? <p className="dashboard__empty">Loading videos…</p> : <p className="dashboard__empty">Saved videos are currently unavailable.</p>)}
           {savedAnime.length > 0 && (renderAnime ? renderAnime(savedAnime) : null)}
           {!catalogLoading && saved.length > 0 && missingSaved > 0 && <p className="account-hint">Some saved videos are currently unavailable.</p>}
-        </section>
-      )}
-
-      {tab === "referrals" && (
-        <section className="dashboard__section" aria-label="Referral network">
-          <h2><Users size={19} /> Referrals</h2>
-          <div className="dashboard__code">
-            <div><span>Your referral code</span><strong>{profile.referralCode}</strong><small>Share this code with someone you invite.</small></div>
-            <button type="button" onClick={copyCode} aria-label="Copy referral code">{copied ? <Check size={17} /> : <Copy size={17} />} {copied ? "Copied" : "Copy"}</button>
-          </div>
-          <h3 className="dashboard__subheading">Referral tree</h3>
-          {referralsEnabled && !treeLoading && !treeError && tree && <button type="button" className="catalog-status__retry" onClick={() => setTreeRevision((revision) => revision + 1)}>Refresh referrals</button>}
-          {!referralsEnabled ? <p className="dashboard__empty">Referral details are temporarily unavailable while privacy protection is updated.</p>
-            : treeLoading ? <p className="dashboard__empty">Loading referrals…</p>
-              : treeError ? <div className="dashboard__empty"><p role="alert">Could not load referrals right now.</p><button type="button" className="catalog-status__retry" onClick={() => setTreeRevision((revision) => revision + 1)}>Retry referrals</button></div>
-                : tree?.direct.length ? <>
-                  <p className="account-hint">Direct: {tree.direct.length} · Level 2: {tree.level2.length}</p>
-                  <ReferralFlow tree={tree} ownName={profile.name} ownCode={profile.referralCode} />
-                </> : <p className="dashboard__empty">No referrals yet. Share your code to invite someone.</p>}
         </section>
       )}
     </section>

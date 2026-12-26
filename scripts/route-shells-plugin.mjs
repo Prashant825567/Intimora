@@ -18,6 +18,8 @@ export const ROUTE_SHELL_PATHS = Object.freeze([
   "/profile",
   "/referral",
   "/dashboard",
+  "/premium",
+  "/referrals",
 ]);
 
 // The published sitemap lists exactly the video pages that exist for the site

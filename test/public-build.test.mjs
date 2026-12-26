@@ -98,7 +98,7 @@ test("public discovery configuration is bundled, while unsafe URLs fail without 
         const response = await fetch(`${origin}${target}`);
         return { status: response.status, type: response.headers.get("content-type"), body: await response.text() };
       };
-      for (const target of ["/", "/trending", "/trending/", "/new", "/exclusive", "/categories", "/search?q=test", "/login", "/profile", "/referral", "/dashboard", `/watch/${videoIds[0]}`]) {
+      for (const target of ["/", "/trending", "/trending/", "/new", "/exclusive", "/categories", "/search?q=test", "/login", "/profile", "/referral", "/dashboard", "/premium", "/referrals", `/watch/${videoIds[0]}`]) {
         const page = await fetchPage(target);
         assert.equal(page.status, 200, `${target} is served without a rewrite rule`);
         assert.match(page.type, /text\/html/, `${target} is HTML`);
@@ -145,7 +145,7 @@ test("Render Blueprint describes a static site with watch/account rewrites and a
   assert.match(yaml, /staticPublishPath:\s*\.\/dist/);
   assert.match(yaml, /source:\s*\/watch\/\*/);
   assert.match(yaml, /type:\s*rewrite\s*\n\s*source:\s*\/\*\s*\n\s*destination:\s*\/index\.html/);
-  for (const route of ["login", "profile", "referral", "dashboard"]) {
+  for (const route of ["login", "profile", "referral", "dashboard", "premium", "referrals"]) {
     assert.match(yaml, new RegExp(`source:\\s*\\/${route}\\n\\s*destination:\\s*\\/index\\.html`));
     assert.match(yaml, new RegExp(`source:\\s*\\/${route}\\/\\n\\s*destination:\\s*\\/index\\.html`));
   }

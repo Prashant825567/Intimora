@@ -57,7 +57,7 @@ test("every generated page gets its own title, description and canonical", () =>
   assert.equal(home.canonical, `${SITE_ORIGIN}/`);
 
   const seen = new Set([home.title]);
-  for (const route of ["/trending", "/new", "/exclusive", "/categories", "/search", "/login", "/profile", "/referral", "/dashboard"]) {
+  for (const route of ["/trending", "/new", "/exclusive", "/categories", "/search", "/login", "/profile", "/referral", "/dashboard", "/premium", "/referrals"]) {
     const meta = pageMetaFor(route);
     assert.equal(meta.canonical, `${SITE_ORIGIN}${route}`);
     assert.match(meta.title, /Intimora/);
