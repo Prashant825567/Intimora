@@ -107,8 +107,8 @@ export async function registerEntry(options = {}) {
     return { ok: false };
   }
 
-  // Nothing came back. Only a host that answered at all can be helped by its own
-  // check page; an unreachable host is reported instead of starting a loop.
-  if (await answeredAtAll(fetcher, origin)) return unlock(origin, options, false);
+  // Nothing came back: an unreachable or CORS-blocked identity host is reported
+  // instead of starting a full-page redirect loop. Only the host's own HTML
+  // check page (handled above) is worth the unlock navigation.
   return { ok: false, down: true };
 }

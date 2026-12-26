@@ -311,7 +311,7 @@ test("the PHP origin is no longer hardcoded", () => {
   assert.equal(PHP_ORIGIN_OVERRIDE, "", "the load balancer names the server in normal use");
 });
 
-test("a refused answer reaches the unlock once, and the callback is told it was a refusal", async () => {
+test("a refused or unreachable PHP answer never navigates the page to the unlock page", async () => {
   const unlocks = [];
   const calls = [];
   const visitor = createVisitorRequest({
@@ -328,12 +328,11 @@ test("a refused answer reaches the unlock once, and the callback is told it was 
     storage: null,
   });
   await assert.rejects(visitor.requestJson("/api/videos?limit=5"), { message: "Content is temporarily unavailable" });
-  // A cookieless answer from a PHP host looks exactly like this, so the host's
-  // own page gets one chance; the cookie budget in php-session keeps it at one.
-  assert.equal(unlocks.length, 1);
-  assert.deepEqual({ ...unlocks[0], path: undefined }, { path: undefined, challenge: false, cors: true },
-    "the unlock is told this was a refusal, not the host's check page");
-  assert.ok(calls.some((call) => call.mode === "no-cors"), "the probe is what told the two failures apart");
+  // A broken or CORS-blocked host is not fixed by its check page: only the
+  // host's own HTML challenge earns a navigation, so the page is never reloaded
+  // out from under the visitor.
+  assert.equal(unlocks.length, 0);
+  assert.ok(calls.some((call) => call.mode === "no-cors"), "the probe still tells the two failures apart");
 });
 
 test("a PHP host that stops answering is swapped through discovery, not left on a CORS dead end", async () => {
@@ -361,11 +360,11 @@ test("a PHP host that stops answering is swapped through discovery, not left on 
   });
   const result = await visitor.requestJson("/api/videos?limit=5");
   assert.equal(result.backend, healthy, "the visitor is served by whichever host the balancer names next");
-  assert.equal(unlocks.length, 1, "the proven session is asked about the failure, but not navigated for it");
+  assert.equal(unlocks.length, 0, "the failure swaps hosts and never navigates to the unlock page");
   assert.ok(calls.filter((url) => url === discoveryUrl).length >= 2, "the next server comes from the balancer");
 });
 
-test("a request that never arrived still gets the host's own unlock page", async () => {
+test("a request that never arrived swaps hosts instead of opening the unlock page", async () => {
   const unlocks = [];
   const visitor = createVisitorRequest({
     discoveryUrl,
@@ -378,6 +377,5 @@ test("a request that never arrived still gets the host's own unlock page", async
     storage: null,
   });
   await assert.rejects(visitor.requestJson("/api/videos?limit=5"), { message: "Content is temporarily unavailable" });
-  assert.equal(unlocks.length, 1, "a blocked request may still be fixed by the cookie page");
-  assert.equal(unlocks[0].challenge, false);
+  assert.equal(unlocks.length, 0, "an unreachable host never reloads the page");
 });

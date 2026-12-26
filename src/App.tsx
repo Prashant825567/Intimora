@@ -22,7 +22,7 @@ import type { LiveLikes } from "./hooks/useLiveLikes";
 import type { Video } from "./data/mockVideos";
 import type { BrowseView } from "./types/navigation";
 import { TrendingUp, Loader2, Upload, Wifi, WifiOff, Grid2X2, Sparkles } from "lucide-react";
-import { fetchVideos, searchVideos, fetchVideoDetail, formatViews, startEntry, mapApiVideoToVideo, phpConnectionBlocked, phpFailure, retryPhpSession } from "./services/api";
+import { fetchVideos, searchVideos, fetchVideoDetail, formatViews, startEntry, primeWatchSelection, mapApiVideoToVideo, phpConnectionBlocked, phpFailure, retryPhpSession } from "./services/api";
 import type { CatalogResponse } from "./services/api";
 import { collectCatalog } from "./services/catalog-pages.mjs";
 import { unlockReturnedThisLoad } from "./services/unlock.mjs";
@@ -258,23 +258,26 @@ function App() {
     if (destination) goTo(`/${destination}`, true);
   }, [accessGranted, account.status, accountPage]);
 
-  // Arrival is one entry, whatever page it is: unlock the visitor's identity on
-  // the PHP host, write the visitor row, then let the load balancer name this
-  // page load's server. A page behind the front-door gate still asks for no
-  // catalog or media until the gate is answered.
-  useEffect(() => { void startEntry(); }, []);
+  // A direct /watch/<id> link asks only for that video: no catalogue scan and
+  // no PHP identity unlock. Discovery is enough to find a healthy host for the
+  // one detail call.
+  const directWatchId = watchIdFromPath(pathname);
+  useEffect(() => {
+    if (directWatchId) { void primeWatchSelection(); return; }
+    void startEntry();
+  }, []);
 
   // Anime rows come from our anime API at runtime. Only metadata crosses the
   // wire; a click still opens the source's own embed player in our frame.
   useEffect(() => {
-    if (!accessGranted) return;
+    if (!accessGranted || directWatchId) return;
     let active = true;
     const controller = new AbortController();
     fetchAnimeRows({ signal: controller.signal })
       .then((rows) => { if (active) setAnimeRows(rows); })
       .catch(() => { if (active) setAnimeRows([]); });
     return () => { active = false; controller.abort(); };
-  }, [accessGranted]);
+  }, [accessGranted, directWatchId]);
 
   const changeHomeFilter = (next: HomeFilter) => {
     setHomeFilter(next);
@@ -292,6 +295,8 @@ function App() {
   // first page and ordinary browsing remain usable immediately.
   useEffect(() => {
     if (!accessGranted) return;
+    // A direct /watch link must not pull or unlock the whole catalogue.
+    if (directWatchId) { setInitialLoading(false); return; }
     let cancelled = false;
     setVideos([]);
     setInitialLoading(true);
@@ -343,7 +348,7 @@ function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [accessGranted, catalogRevision]);
+  }, [accessGranted, catalogRevision, directWatchId]);
 
   // Search results are driven by the URL so a copied link, refresh, and browser
   // history restore the same query. Never query the catalog before the age gate.
@@ -758,6 +763,23 @@ function App() {
                 )
                   : <div className="text-center py-20"><h3 className="text-white text-xl font-bold mb-2">No results found</h3><p className="text-gray-500">Try searching for something else</p></div>}
           </section>
+        ) : directWatchId ? (
+          sharedVideoUnavailable && !initialLoading ? (
+            <div className="flex flex-col items-center justify-center py-32 text-center">
+              <h2 className="text-white text-xl font-bold mb-2">This video is currently unavailable.</h2>
+              <p className="text-gray-500 text-sm mb-6">The link may be wrong, or the video was removed.</p>
+              <button type="button" onClick={() => goTo("/")} className="px-6 py-3 rounded-full font-bold text-sm" style={{ background: "linear-gradient(135deg, #c9a84c, #f0d080)", color: "#000" }}>Browse videos</button>
+            </div>
+          ) : (
+            <div className="ui-loader" role="status">
+              <div className="ui-loader__stage" aria-hidden="true">
+                <span className="ui-loader__ring ui-loader__ring--outer" />
+                <span className="ui-loader__ring ui-loader__ring--inner" />
+                <img src="/logo.png" alt="" className="ui-loader__logo" />
+              </div>
+              <p className="ui-loader__text">Loading video...</p>
+            </div>
+          )
         ) : isSearchPath(pathname) ? (
           <section aria-label="Search videos" className="py-12">
             <h1 className="text-white text-2xl font-bold">Search videos</h1>
@@ -849,7 +871,7 @@ function App() {
                                 <span className="text-gray-600 text-sm">({row.cards.length})</span>
                               </div>
                               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-                                {row.cards.map((card) => <AnimeCard key={`${row.id}-${card.id}`} card={card} onPlay={setActiveAnime} />)}
+                                {row.cards.map((card) => renderAnimeCard(card))}
                               </div>
                             </section>
                           ))}

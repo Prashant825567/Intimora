@@ -61,14 +61,6 @@ const SponsoredCard: React.FC<SponsoredCardProps> = ({ card, onPlay }) => {
           </div>
         )}
 
-        {/* Same badge slot as the EXCLUSIVE badge on our own videos. */}
-        <div
-          className="video-card__badge absolute top-2 left-2 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider"
-          style={{ background: "linear-gradient(135deg, #c9a84c, #f0d080)", color: "#000" }}
-        >
-          SPONSORED
-        </div>
-
         <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold">
           AD
         </div>

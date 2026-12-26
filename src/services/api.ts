@@ -354,6 +354,9 @@ async function catalog(path: string, pinnedBackend?: string): Promise<CatalogRes
 // happens first and the server is chosen afterwards.
 const discover = () => visitor.selectBackend();
 export const primeBackendSelection = () => startEntry().then(discover);
+// A direct /watch link asks for no catalogue and no identity row: discovery is
+// enough to fetch that one video's detail from a healthy host.
+export const primeWatchSelection = () => discover().catch(() => {});
 // A bearer token may only go to a backend the load balancer actually named for
 // this page load. No server URL is baked into the build, so the balancer's list
 // can change without a rebuild.

@@ -76,25 +76,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, s
         />
         <span className="video-card__shine" aria-hidden="true" />
 
-        {/* Only our exclusive videos carry a badge — the sponsored card reuses
-            this exact slot. Ordinary categories stay off the artwork. */}
-        {video.isExclusive && (
-          <div
-            className="video-card__badge absolute top-2 left-2 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider"
-            style={{ background: "linear-gradient(135deg, #c9a84c, #f0d080)", color: "#000" }}
-          >
-            EXCLUSIVE
-          </div>
-        )}
-
-        {/* A locked premium video plays its trailer, so the card says so before
-            the click instead of letting the player explain it. */}
-        {video.locked && !video.isExclusive && (
-          <div className="video-card__locked absolute top-2 left-2 flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-black/80 text-yellow-300">
-            <Lock className="w-2.5 h-2.5" />
-            {video.trailerUrl ? "TRAILER" : "PREMIUM"}
-          </div>
-        )}
+        {/* Labels stay off the artwork so the thumbnail is never covered. */}
 
         {/* Duration, bottom right. */}
         <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold tabular-nums">
@@ -168,6 +150,22 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, s
             </span>
           </span>
         </div>
+
+        {(video.isExclusive || video.locked || video.premium) && (
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {video.isExclusive && (
+              <span className="video-card__tag px-1.5 py-0.5 rounded text-[11px] font-semibold" style={{ background: "rgba(201,168,76,0.16)", color: "#e7c66b" }}>Exclusive</span>
+            )}
+            {video.locked && (
+              <span className="video-card__tag px-1.5 py-0.5 rounded text-[11px] font-semibold inline-flex items-center gap-1" style={{ background: "rgba(201,168,76,0.12)", color: "#e7c66b" }}>
+                <Lock className="w-2.5 h-2.5" />{video.trailerUrl ? "Trailer" : "Premium"}
+              </span>
+            )}
+            {!video.locked && video.premium && (
+              <span className="video-card__tag px-1.5 py-0.5 rounded text-[11px] font-semibold" style={{ background: "rgba(201,168,76,0.12)", color: "#e7c66b" }}>Premium</span>
+            )}
+          </div>
+        )}
 
         {video.tags.filter((tag) => !isPremiumLabel(tag)).length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1.5">

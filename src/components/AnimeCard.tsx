@@ -40,12 +40,6 @@ const AnimeCard: React.FC<{
           <Play className="w-5 h-5 text-black ml-0.5" fill="currentColor" />
         </span>
       </div>
-      <span
-        className="video-card__badge absolute top-2 left-2 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider flex items-center gap-1"
-        style={{ background: "linear-gradient(135deg, #c9a84c, #f0d080)", color: "#000" }}
-      >
-        <Sparkles className="w-3 h-3" />ANIME
-      </span>
       {card.duration && (
         <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold tabular-nums">
           {card.duration}
@@ -82,7 +76,7 @@ const AnimeCard: React.FC<{
     <h3 className="video-card__title text-white text-sm font-semibold line-clamp-2 leading-snug group-hover:text-yellow-300 transition-colors mt-2">
       {card.title}
     </h3>
-    <p className="text-gray-500 text-xs mt-1">Anime · Hentai City</p>
+    <p className="text-gray-500 text-xs mt-1 flex items-center gap-1"><Sparkles className="w-3 h-3" style={{ color: "#c9a84c" }} />Anime · Hentai City</p>
   </button>
 );
 

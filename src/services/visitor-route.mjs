@@ -392,9 +392,13 @@ export function createVisitorRequest(options = {}) {
       // this visitor, so the load balancer is asked for another server instead of
       // leaving a "CORS headers are missing" dead end on screen. Which server
       // comes next is always the load balancer's answer, never a URL baked here.
+      // Only the host's own HTML check page earns the one-time unlock
+      // navigation. A dead or CORS-blocked host is not fixed by its check page;
+      // navigating there only reloads the page and drops whatever the visitor
+      // was doing, so that host is cooled down and another one is tried.
       let unlocking = false;
-      if (!counts && php && requestUnlock && (result.challenge || result.network)) {
-        unlocking = requestUnlock({ path, challenge: Boolean(result.challenge), cors: Boolean(result.cors) });
+      if (!counts && php && requestUnlock && result.challenge) {
+        unlocking = requestUnlock({ path, challenge: true, cors: Boolean(result.cors) });
       }
       if (unlocking) throw new Error(UNAVAILABLE);
       // Every selectable server is meant to serve the same catalogue. A failed
