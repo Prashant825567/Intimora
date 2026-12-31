@@ -20,10 +20,14 @@ const AnimeCard: React.FC<{
   onLike?: (card: AnimeCardData) => void;
   onSave?: (card: AnimeCardData) => void;
 }> = ({ card, onPlay, liked = false, saved = false, likePending = false, savePending = false, onLike, onSave }) => (
-  <button
-    type="button"
-    className="video-card video-card--anime group text-left"
+  <div
+    role="button"
+    tabIndex={0}
+    className="video-card video-card--anime group text-left cursor-pointer"
     onClick={() => onPlay(card)}
+    onKeyDown={(event) => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPlay(card); }
+    }}
     aria-label={`Play ${card.title}`}
   >
     <div className="video-card__media relative overflow-hidden rounded-lg" style={{ aspectRatio: "16/9" }}>
@@ -77,7 +81,7 @@ const AnimeCard: React.FC<{
       {card.title}
     </h3>
     <p className="text-gray-500 text-xs mt-1 flex items-center gap-1"><Sparkles className="w-3 h-3" style={{ color: "#c9a84c" }} />Anime · Hentai City</p>
-  </button>
+  </div>
 );
 
 export default AnimeCard;

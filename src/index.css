@@ -2646,3 +2646,133 @@ input:focus-visible {
   .dashboard__code button { width: 100%; }
   .premium-panel__redeem .catalog-status__retry { flex: 1 1 auto; }
 }
+
+/* ==========================================================================
+   Motion polish: small, smooth animations on the controls visitors touch.
+   Every rule here is switched off under prefers-reduced-motion at the end.
+   ========================================================================== */
+
+@keyframes uiPop {
+  0% { transform: scale(0.7); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes uiGlowPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 168, 76, 0.0); }
+  50% { box-shadow: 0 0 18px 2px rgba(201, 168, 76, 0.35); }
+}
+
+@keyframes uiLineGrow {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+@keyframes uiFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+/* Section heading: a thin gold line that grows out from the left. */
+.section-heading {
+  position: relative;
+  padding-bottom: 0.55rem;
+}
+
+.section-heading::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(7rem, 45%);
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #f3d58a, #c9a84c 60%, transparent);
+  transform-origin: left center;
+  animation: uiLineGrow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Filter chips lift a little and glow when active. */
+.category-bar__chip {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.22s ease, color 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.category-bar__chip:hover {
+  transform: translateY(-2px);
+}
+
+.category-bar__chip:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.category-bar__chip.is-active {
+  animation: uiGlowPulse 2.4s ease-in-out infinite;
+}
+
+/* Like and save feedback: the icon pops the moment it is pressed. */
+.video-card__quick-actions button[aria-pressed="true"] svg {
+  animation: uiPop 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.video-card__quick-actions button:active {
+  transform: translateZ(30px) scale(0.9);
+}
+
+/* Play control breathes gently while hovered. */
+.video-card:hover .video-card__play-icon {
+  animation: uiFloat 1.6s ease-in-out infinite;
+}
+
+.video-card:active .video-card__play-icon {
+  transform: translateZ(34px) scale(0.94);
+}
+
+/* Brand mark sways on hover, search box glows on focus. */
+.site-nav__brand-mark {
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.site-nav__brand:hover .site-nav__brand-mark {
+  transform: rotate(-6deg) scale(1.06);
+}
+
+.site-nav__search {
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.site-nav__search:focus-within {
+  box-shadow: 0 0 0 1px rgba(201, 168, 76, 0.55), 0 0 22px -6px rgba(201, 168, 76, 0.55);
+}
+
+/* Account shortcuts and buttons get a soft press. */
+.dashboard__shortcut:active,
+.hero-banner__cta:active,
+.site-nav__submit:active,
+.account-back:active {
+  transform: scale(0.97);
+}
+
+img {
+  transition: opacity 0.4s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-heading::after,
+  .category-bar__chip.is-active,
+  .video-card__quick-actions button[aria-pressed="true"] svg,
+  .video-card:hover .video-card__play-icon {
+    animation: none;
+  }
+
+  .category-bar__chip,
+  .site-nav__brand-mark,
+  .dashboard__shortcut,
+  .hero-banner__cta {
+    transition: none;
+  }
+
+  .category-bar__chip:hover,
+  .site-nav__brand:hover .site-nav__brand-mark {
+    transform: none;
+  }
+}
