@@ -79,7 +79,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, s
         {/* Labels stay off the artwork so the thumbnail is never covered. */}
 
         {/* Duration, bottom right. */}
-        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold tabular-nums">
+        <div className="absolute bottom-1.5 right-1.5 z-[3] px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold tabular-nums">
           {video.duration}
         </div>
 
@@ -87,7 +87,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, s
         <button
           type="button"
           aria-label={`Play ${video.title}`}
-          className="video-card__play absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
+          className="video-card__play absolute inset-0 z-[4] flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
           onClick={() => onPlay(video)}
         >
           <span className="video-card__play-icon w-14 h-14 rounded-full flex items-center justify-center">
@@ -96,7 +96,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, onPlay, onShare, onSave, s
         </button>
 
         {/* Quick actions on hover */}
-        <div className="video-card__quick-actions absolute top-2 right-2 flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200">
+        <div className="video-card__quick-actions absolute top-2 right-2 z-[5] flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200">
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onSave(video); }}

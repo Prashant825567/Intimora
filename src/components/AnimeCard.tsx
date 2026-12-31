@@ -34,21 +34,21 @@ const AnimeCard: React.FC<{
         referrerPolicy="no-referrer"
         className="video-card__image w-full h-full object-cover"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
-      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute inset-0 z-[2] bg-gradient-to-t from-black/70 via-transparent to-black/20" />
+      <div className="absolute inset-0 z-[3] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
         <span className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: "rgba(201,168,76,0.92)" }}>
           <Play className="w-5 h-5 text-black ml-0.5" fill="currentColor" />
         </span>
       </div>
       {card.duration && (
-        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold tabular-nums">
+        <div className="absolute bottom-1.5 right-1.5 z-[3] px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold tabular-nums">
           {card.duration}
         </div>
       )}
       {/* The account's own actions. They sit on the artwork, like our catalogue
           cards, and stay out of the play button so a click cannot be mistaken for
           a play. A guest is sent to sign in by the caller, as with every card. */}
-      <div className="video-card__quick-actions absolute top-2 right-2 flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200">
+      <div className="video-card__quick-actions absolute top-2 right-2 z-[5] flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200">
         <button
           type="button"
           onClick={(event) => { event.stopPropagation(); onLike?.(card); }}

@@ -61,14 +61,14 @@ const SponsoredCard: React.FC<SponsoredCardProps> = ({ card, onPlay }) => {
           </div>
         )}
 
-        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold">
+        <div className="absolute bottom-1.5 right-1.5 z-[3] px-1.5 py-0.5 rounded bg-black/85 text-white text-[11px] font-semibold">
           AD
         </div>
 
         <button
           type="button"
           aria-label={`Play ${title}`}
-          className="video-card__play absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
+          className="video-card__play absolute inset-0 z-[4] flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200"
           onClick={() => onPlay(card)}
         >
           <span className="video-card__play-icon w-14 h-14 rounded-full flex items-center justify-center">
