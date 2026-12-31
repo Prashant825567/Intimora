@@ -169,6 +169,24 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
   useEffect(() => { playbackErrorRef.current = playbackError; }, [playbackError]);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
+  const [ended, setEnded] = useState(false);
+  // Remember the visitor's volume across players and visits so a new video starts
+  // at the level they chose instead of full blast every time.
+  useEffect(() => {
+    try {
+      const rawVolume = localStorage.getItem("intimora:volume");
+      const savedVolume = rawVolume === null ? NaN : Number(rawVolume);
+      const hasVolume = Number.isFinite(savedVolume) && savedVolume >= 0 && savedVolume <= 1;
+      const savedMuted = localStorage.getItem("intimora:muted") === "1";
+      if (hasVolume) setVolume(savedVolume);
+      setMuted(savedMuted);
+      const v = videoRef.current;
+      if (v) {
+        v.volume = hasVolume ? savedVolume : 1;
+        v.muted = savedMuted;
+      }
+    } catch { /* Storage can be blocked in private mode. */ }
+  }, []);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
@@ -534,8 +552,10 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
   const toggleMute = () => {
     const v = videoRef.current;
     if (!v) return;
-    v.muted = !muted;
-    setMuted(!muted);
+    const next = !muted;
+    v.muted = next;
+    setMuted(next);
+    try { localStorage.setItem("intimora:muted", next ? "1" : "0"); } catch { /* ignore */ }
   };
 
   // Download is a signed-in feature: a guest is sent to the sign-in page, and a
@@ -583,6 +603,10 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
       videoRef.current.muted = val === 0;
     }
     setMuted(val === 0);
+    try {
+      localStorage.setItem("intimora:volume", String(val));
+      localStorage.setItem("intimora:muted", val === 0 ? "1" : "0");
+    } catch { /* ignore */ }
   };
 
   const seekTo = (seconds: number) => {
@@ -675,6 +699,47 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
     };
   }, []);
 
+  // Keyboard control, like a real player: Space/K play-pause, arrows seek, M
+  // mute, F fullscreen, Esc close. Typing in a field or watching an ad never
+  // triggers these.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (adPlaying || lockedBlocked) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key;
+      if (key === " " || key === "k" || key === "K") { event.preventDefault(); togglePlay(); }
+      else if (key === "ArrowLeft") { event.preventDefault(); skip(-10); }
+      else if (key === "ArrowRight") { event.preventDefault(); skip(10); }
+      else if (key === "m" || key === "M") { event.preventDefault(); toggleMute(); }
+      else if (key === "f" || key === "F") { event.preventDefault(); void toggleFullscreen(); }
+      else if (key === "Escape") { onClose(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Swipe left/right on the picture to jump 10 seconds, like a phone player. A
+  // vertical swipe is left alone so it can scroll the page behind.
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    const t = event.touches[0];
+    touchStart.current = t ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    const t = event.changedTouches[0];
+    if (!start || !t || adPlaying) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 55 || Math.abs(dy) > 60) return;
+    skip(dx < 0 ? 10 : -10);
+    resetControlsTimer();
+  };
+
   const formatTime = (t: number) => {
     if (!Number.isFinite(t) || t <= 0) return "0:00";
     const m = Math.floor(t / 60);
@@ -694,6 +759,8 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
           style={{ aspectRatio: "16/9", boxShadow: "0 0 60px rgba(0,0,0,0.9), 0 0 0 1px rgba(201,168,76,0.2)" }}
           onMouseMove={() => { if (Date.now() - controlsToggledAt.current > 250) resetControlsTimer(); }}
           onMouseLeave={() => { if (playing && !adPlaying) setShowControls(false); }}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
         >
           {lockedBlocked ? (
             // The backend sent no stream and no trailer for this title, so there is
@@ -715,13 +782,13 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
             playsInline
             className="w-full h-full object-contain"
             onClick={toggleControls}
-            onPlay={() => { playingRef.current = true; setPlaying(true); setPlaybackError(""); scheduleControlsHide(); }}
+            onPlay={() => { playingRef.current = true; setPlaying(true); setEnded(false); setPlaybackError(""); scheduleControlsHide(); }}
             onPlaying={() => { playingRef.current = true; setPlaying(true); setBuffering(false); setPlaybackError(""); }}
             onCanPlay={(e) => { if (!e.currentTarget.paused) setBuffering(false); }}
             onWaiting={(e) => { if (!e.currentTarget.paused && !e.currentTarget.ended) setBuffering(true); }}
             onStalled={(e) => { if (!e.currentTarget.paused && e.currentTarget.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) setBuffering(true); }}
             onPause={() => { playingRef.current = false; playAttempt.current += 1; setPlaying(false); setBuffering(false); setShowControls(true); }}
-            onEnded={() => { playingRef.current = false; setPlaying(false); setBuffering(false); setShowControls(true); }}
+            onEnded={() => { playingRef.current = false; setPlaying(false); setEnded(true); setBuffering(false); setShowControls(true); }}
             onError={(e) => {
               playAttempt.current += 1;
               setPlaying(false);
@@ -797,20 +864,28 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
 
           {/* The poster and native preload are used only for the selected video. */}
           {!lockedBlocked && !adPlaying && !playing && !playbackError && (
-            <button type="button" aria-label="Play video" className="absolute inset-0 flex items-center justify-center cursor-pointer" onClick={togglePlay}>
+            <button
+              type="button"
+              aria-label={ended ? "Replay video" : "Play video"}
+              className="video-player__tap-to-play absolute inset-0 flex flex-col items-center justify-center gap-3 cursor-pointer"
+              onClick={togglePlay}
+            >
               <span
                 className="video-player__play-button w-20 h-20 rounded-full flex items-center justify-center transition-all hover:scale-110"
                 style={{ background: "rgba(201,168,76,0.9)", boxShadow: "0 0 30px rgba(201,168,76,0.5)" }}
               >
                 <Play className="video-player__play-icon w-10 h-10 text-black ml-1" fill="black" />
               </span>
+              <span className="rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white/90 backdrop-blur-sm">
+                {ended ? "Replay" : "Play video"}
+              </span>
             </button>
           )}
-          {buffering && playing && (
-            <div role="status" className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          {buffering && !playbackError && (
+            <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-sm text-white">
                 <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-yellow-400/30 border-t-yellow-400 animate-spin" />
-                Buffering…
+                {playing ? "Buffering…" : "Loading video…"}
               </span>
             </div>
           )}
@@ -895,7 +970,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video: openedVideo, startOnOp
               <button type="button" onClick={() => skip(-10)} aria-label="Back 10 seconds" className="text-white hover:text-yellow-400 transition">
                 <SkipBack className="w-5 h-5" />
               </button>
-              <button type="button" onClick={playbackError ? retryPlayback : togglePlay} aria-label={playing ? "Pause video" : "Play video"} className="text-white hover:text-yellow-400 transition">
+              <button type="button" onClick={playbackError ? retryPlayback : togglePlay} aria-label={playing ? "Pause video" : "Play video"} title={playing ? "Pause (Space)" : "Play (Space)"} className="text-white hover:text-yellow-400 transition">
                 {playing ? <Pause className="w-7 h-7" fill="currentColor" /> : <Play className="w-7 h-7" fill="currentColor" />}
               </button>
               <button type="button" onClick={() => skip(10)} aria-label="Forward 10 seconds" className="text-white hover:text-yellow-400 transition">

@@ -2776,3 +2776,33 @@ img {
     transform: none;
   }
 }
+
+/* Player open/close and play button feel like an app sheet. */
+@keyframes playerSheetIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.mobile-overlay {
+  animation: fadeInUp 0.18s ease both;
+}
+
+.mobile-overlay__content {
+  animation: playerSheetIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.video-player__play-button {
+  animation: uiGlowPulse 2.2s ease-in-out infinite;
+}
+
+.video-player__play-button:hover {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-overlay,
+  .mobile-overlay__content,
+  .video-player__play-button {
+    animation: none;
+  }
+}
